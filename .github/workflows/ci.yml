@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go and tools via mise
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: Download dependencies
         run: mise exec -- go mod download
@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up tools via mise
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: Run gosec
         run: mise exec -- gosec ./...
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go and tools via mise
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: Check reproducible release build
         run: mise exec -- scripts/check-reproducible.sh | tee checksums.txt
