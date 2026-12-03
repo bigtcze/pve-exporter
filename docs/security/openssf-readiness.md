@@ -126,7 +126,7 @@ What this PR changes, and what was already present before it.
 - **gosec findings** (5) were triaged in this PR with narrow `#nosec` justifications. None were disabled globally. No finding is left open.
 - **Release builds were not reproducible or attested.** This PR adds `scripts/build-release.sh`, `scripts/check-reproducible.sh`, and attestation on tags. Releases built before it (including v1.14.4) are not reproducible or attested, and their amd64 binary is dynamically linked.
 - **A 15.5 MB binary is in git history** (`7200809`, removed in `92e96d1`). It is not in the current tree. This PR does not rewrite history.
-- **gofmt is enforced in CI** (ci.yml test job, `Check gofmt` step), so formatting drift is not merged.
+- **gofmt is enforced in CI** (required.yml test job, `Check gofmt` step), so formatting drift is not merged.
 - **Tags are not GPG-signed.** Unchanged by this PR.
 - **Secret scanning, push protection and branch PR rules** are not enabled. These are owner settings, not repository code.
 - **Scorecard and attestation workflows** are added in this PR and have not run yet.
@@ -137,12 +137,12 @@ What this PR changes, and what was already present before it.
 
 Repository files and commands behind the statuses:
 
-- Workflows: `.github/workflows/ci.yml` (jobs `test`, `security`, `reproducible-build`), `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`.
+- Workflows: `.github/workflows/required.yml` (jobs `test`, `security`, `reproducible-build`, and the aggregate `required` check), `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`.
 - Local gates: `mise.toml` (`test`, `coverage`, `lint`, `security`, `build`, `repro`, `verify`), `scripts/check-coverage.sh`, `scripts/build-release.sh`, `scripts/check-reproducible.sh`.
 - Security documents: `SECURITY.md`, `docs/security/threat-model.md`.
 - Governance: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `docs/ROADMAP.md`.
 - Dependencies: `go.mod`, `go.sum`, `renovate.json`.
-- Checks behind these statuses, all run by `ci.yml` at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
+- Checks behind these statuses, all run by `required.yml` at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
 - GitHub API, verified 2026-11-25: private vulnerability reporting enabled; default-branch ruleset `27497346` (deletion and non-fast-forward rules); security settings as listed in Owner-only actions; Scorecard API 404.
 
 ## Best Practices
@@ -184,14 +184,14 @@ Repository files and commands behind the statuses:
 | `build` | MUST | Met | `go build -v .` (mise run build); scripts/build-release.sh builds the release assets. | — |
 | `build_common_tools` | SUGGESTED | Met | Standard Go toolchain with mise, as documented in CONTRIBUTING.md. | — |
 | `build_floss_tools` | SHOULD | Met | Go, mise, golangci-lint, gosec, govulncheck and gitleaks are FLOSS (mise.toml). | — |
-| `test` | MUST | Met | `go test -race ./...` (mise run test); CI test job in .github/workflows/ci.yml. | — |
+| `test` | MUST | Met | `go test -race ./...` (mise run test); CI test job in .github/workflows/required.yml. | — |
 | `test_invocation` | SHOULD | Met | CONTRIBUTING.md 'Local Commands' documents mise run test and the coverage task. | — |
 | `test_most` | SUGGESTED | Met | Statement coverage 88.4% in CI ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), test job, coverage gate 80%). | — |
-| `test_continuous_integration` | SUGGESTED | Met | ci.yml test job runs on pull requests and pushes to main. | — |
+| `test_continuous_integration` | SUGGESTED | Met | required.yml test job runs on pull requests and pushes to main. | — |
 | `test_policy` | MUST | Met | CONTRIBUTING.md 'Testing Policy': new behaviour needs tests; bug fixes need regression tests. | — |
 | `tests_are_added` | MUST | Partial | Fix commit 5d7b9a1 (2026-09-30) added three test files; hardening commit 4518909 (2026-06-01) added none. This PR adds selfupdate_test.go and local_sources_test.go. | Owner: keep requiring tests with fixes. |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING.md 'Testing Policy' documents when tests are added. | — |
-| `warnings` | MUST | Met | golangci-lint (default linters, includes govet) reports 0 issues; run in CI ci.yml lint step. | — |
+| `warnings` | MUST | Met | golangci-lint (default linters, includes govet) reports 0 issues; run in CI required.yml lint step. | — |
 | `warnings_fixed` | MUST | Met | golangci-lint runs with no findings in CI ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), test job). | — |
 | `warnings_strict` | SUGGESTED | Partial | Default golangci-lint linter set only; no stricter set and no .golangci config. | Owner (optional): choose a stricter linter set. |
 | `know_secure_design` | MUST | Owner | Evidence for the maintainer's knowledge: docs/security/threat-model.md. The knowledge itself requires maintainer attestation. | Owner: attest secure-design knowledge. |
@@ -210,10 +210,10 @@ Repository files and commands behind the statuses:
 | `vulnerabilities_fixed_60_days` | MUST | Partial | govulncheck runs in CI and reports no known vulnerabilities ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), security job). Time-to-fix for past advisories was not assessed. | Owner: track future advisories against the 60-day target. |
 | `vulnerabilities_critical_fixed` | SHOULD | Partial | No critical vulnerabilities found by govulncheck now; critical-fix history was not assessed. | — |
 | `no_leaked_credentials` | MUST | Met | gitleaks git --redact . runs in the CI security job and reports no leaks ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). config.yml is gitignored. | Owner: enable GitHub secret scanning and push protection (not verified as enabled). |
-| `static_analysis` | MUST | Met | gosec ./..., golangci-lint and govulncheck run in CI (ci.yml test and security jobs; [CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
+| `static_analysis` | MUST | Met | gosec ./..., golangci-lint and govulncheck run in CI (required.yml test and security jobs; [CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
 | `static_analysis_common_vulnerabilities` | SUGGESTED | Met | gosec covers common Go vulnerability classes; 5 findings triaged with #nosec justifications, 0 open. | — |
 | `static_analysis_fixed` | MUST | Met | gosec reports 0 open findings; each finding was fixed or justified (see Inherited debt section). | — |
-| `static_analysis_often` | SUGGESTED | Met | Static analysis runs on every pull request and push to main, and weekly (ci.yml schedule). | — |
+| `static_analysis_often` | SUGGESTED | Met | Static analysis runs on every pull request and push to main, and weekly (required.yml schedule). | — |
 | `dynamic_analysis` | SUGGESTED | Met | Race detector (`go test -race`) runs in CI test job and mise run test. | — |
 | `dynamic_analysis_unsafe` | SUGGESTED | N/A | No C/C++ code in the repository, cgo is disabled in release builds (CGO_ENABLED=0), and project packages do not import unsafe (some dependencies do). | — |
 | `dynamic_analysis_enable_assertions` | SUGGESTED | Unmet | No assertion-based runtime checks are used; Go has no assert facility. SUGGESTED level. | Owner (optional): decide whether to add assertion-style checks. |
@@ -245,22 +245,22 @@ Repository files and commands behind the statuses:
 | `vulnerability_report_credit` | MUST | Met | SECURITY.md commits to credit reporters unless they decline. No past reports are verified. | — |
 | `vulnerability_response_process` | MUST | Met | SECURITY.md 'What to Expect' describes acknowledgement, triage, fix and coordinated disclosure. | — |
 | `coding_standards` | MUST | Met | CONTRIBUTING.md 'Coding Standards' (gofmt, Effective Go, Go Code Review Comments). | — |
-| `coding_standards_enforced` | MUST | Met | ci.yml test job runs `gofmt -l .` and fails on any unformatted file (step 'Check gofmt'); golangci-lint runs in the same job. Tools are pinned in mise.toml. | — |
+| `coding_standards_enforced` | MUST | Met | required.yml test job runs `gofmt -l .` and fails on any unformatted file (step 'Check gofmt'); golangci-lint runs in the same job. Tools are pinned in mise.toml. | — |
 | `build_standard_variables` | MUST | N/A | Go build via `go build` and mise; no autotools-style build variables apply. Release build variables (CGO_ENABLED, GOOS, GOARCH, GOARM) are documented in scripts/build-release.sh. | — |
 | `build_preserve_debug` | SHOULD | Partial | Release binaries are built with -s -w (symbols stripped) by design. Local `go build` keeps debug info. | Owner: decide whether release builds should keep debug info. |
 | `build_non_recursive` | MUST | Met | Makefile and mise tasks invoke go and scripts directly; none recurse into themselves. | — |
-| `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds from two clones and compares checksums; the ci.yml reproducible-build job runs it ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
+| `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds from two clones and compares checksums; the required.yml reproducible-build job runs it ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
 | `installation_common` | MUST | Met | README 'Systemd Installation' with release binaries and a systemd unit. | — |
 | `installation_standard_variables` | MUST | N/A | Single binary installed to a documented path (/usr/local/bin/pve-exporter); no configurable install prefix is provided. | — |
 | `installation_development_quick` | MUST | Met | CONTRIBUTING.md 'Local Commands': mise install and mise run verify. | — |
 | `external_dependencies` | MUST | Met | go.mod and go.sum list all dependencies; `go list -deps` shows 12 linked third-party modules (see Dependency licenses). | — |
-| `dependency_monitoring` | MUST | Met | Renovate monitors Go modules and GitHub Actions (renovate.json); ci.yml runs govulncheck weekly. | — |
+| `dependency_monitoring` | MUST | Met | Renovate monitors Go modules and GitHub Actions (renovate.json); required.yml runs govulncheck weekly. | — |
 | `updateable_reused_components` | MUST | Met | Renovate updates dependencies (commits 2587a6f, 2537425, 84e3cab on main); modules pinned in go.mod. | — |
 | `interfaces_current` | SHOULD | Met | go.mod targets Go 1.27.4 and Renovate tracks the Go version (renovate.json packageRules). | — |
 | `automated_integration_testing` | MUST | Met | Criterion (official en.yml text): an automated test suite MUST be applied on each check-in to a shared repository and MUST report success or failure. CI runs the suite on every pull request and push to main and reports results ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), test job). | — |
 | `regression_tests_added50` | MUST | Partial | Proxy measure from commit subjects, not a full bug inventory: of three fix-type commits since 2026-05-25 (9c51a86, 5d7b9a1, 4518909), one added tests (5d7b9a1). 4518909 (self-update hardening) added none; this PR adds self-update regression tests. | Owner: keep requiring regression tests for bug fixes. |
 | `test_statement_coverage80` | MUST | Met | Total statement coverage 88.4% in CI ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)); gate at 80%. | — |
-| `test_policy_mandated` | MUST | Met | CONTRIBUTING.md 'Testing Policy'; ci.yml enforces the coverage gate. | — |
+| `test_policy_mandated` | MUST | Met | CONTRIBUTING.md 'Testing Policy'; required.yml enforces the coverage gate. | — |
 | `tests_documented_added` | MUST | Met | CONTRIBUTING.md documents that new behaviour needs tests and bug fixes need regression tests. | — |
 | `warnings_strict` | MUST | Partial | Default golangci-lint set; no stricter warnings set enabled. | Owner (optional): choose a stricter linter set. |
 | `implement_secure_design` | MUST | Met | docs/security/threat-model.md traces each mitigation to code and tests. | — |
@@ -287,9 +287,9 @@ Repository files and commands behind the statuses:
 | `OSPS-AC-02.01` | MUST | Owner | Sole admin is the owner (gh API). Collaborator roles are assigned manually by the admin in GitHub; the current collaborator list and default role were not checked via API in this assessment. | Owner: confirm there are no collaborators beyond the owner, and assign any new one a minimal role manually. |
 | `OSPS-AC-03.01` | MUST | Unmet | Default-branch ruleset 27497346 (active, no bypass actors) has only `deletion` and `non_fast_forward` rules. Direct pushes to main are not blocked. | Owner: add 'require pull request' and required status checks test, security, reproducible-build to ruleset 27497346. |
 | `OSPS-AC-03.02` | MUST | Met | Ruleset 27497346 blocks branch deletion and non-fast-forward (force) pushes (gh API, 2026-11-25). | — |
-| `OSPS-BR-01.01` | MUST | Met | release.yml and ci.yml use no untrusted event metadata in run: blocks; ${{ github.ref }} is passed through env. Verified by grep (no pull_request_target). | — |
+| `OSPS-BR-01.01` | MUST | Met | release.yml and required.yml use no untrusted event metadata in run: blocks; ${{ github.ref }} is passed through env. Verified by grep (no pull_request_target). | — |
 | `OSPS-BR-01.02` | MUST | N/A | Retired in ossf/security-baseline PR 443. No action required. | — |
-| `OSPS-BR-01.03` | MUST | Met | ci.yml uses the pull_request trigger (not pull_request_target), with `permissions: contents: read` and persist-credentials false, so untrusted PR code has no privileged credentials. | — |
+| `OSPS-BR-01.03` | MUST | Met | required.yml uses the pull_request trigger (not pull_request_target), with `permissions: contents: read` and persist-credentials false, so untrusted PR code has no privileged credentials. | — |
 | `OSPS-BR-03.01` | MUST | Met | Project channels are github.com (https). README localhost http:// examples are local endpoints, not project channels. | — |
 | `OSPS-BR-03.02` | MUST | Met | Release assets and checksums are fetched over HTTPS (TLS-authenticated). Attestations cover releases built after this PR. | — |
 | `OSPS-BR-07.01` | MUST | Partial | gitleaks runs in CI and locally; GitHub secret scanning and push protection are disabled, so pushes are not blocked. | Owner: enable secret scanning and push protection. |
