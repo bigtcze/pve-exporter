@@ -1,7 +1,7 @@
 # Proxmox VE Exporter
 
 <p align="center">
-  <a href="https://github.com/bigtcze/pve-exporter/actions/workflows/ci.yml"><img src="https://github.com/bigtcze/pve-exporter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/bigtcze/pve-exporter/actions/workflows/required.yml"><img src="https://github.com/bigtcze/pve-exporter/actions/workflows/required.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/bigtcze/pve-exporter"><img src="https://api.scorecard.dev/projects/github.com/bigtcze/pve-exporter/badge" alt="OpenSSF Scorecard"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bigtcze/pve-exporter.svg" alt="License"></a>
   <a href="https://github.com/bigtcze/pve-exporter/releases"><img src="https://img.shields.io/github/release/bigtcze/pve-exporter.svg" alt="GitHub release"></a>

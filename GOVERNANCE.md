@@ -18,9 +18,9 @@ The project's contracts are in [AGENTS.md](AGENTS.md) and [`.agents/`](.agents/)
 
 ## Review and Merge
 
-Changes are expected to arrive through pull requests, with CI passing (`test`, `security` and `reproducible-build` jobs in [`ci.yml`](.github/workflows/ci.yml)).
+Changes are expected to arrive through pull requests, with CI passing (`test`, `security` and `reproducible-build` jobs in [`required.yml`](.github/workflows/required.yml), gated by the aggregate `required` check).
 
-**Current limitation:** the repository's default-branch ruleset blocks branch deletion and force-pushes, but it does **not** yet require pull requests or required status checks. Direct pushes to `main` are therefore not technically blocked. Adding those rules is a tracked owner action; see [docs/security/openssf-readiness.md](docs/security/openssf-readiness.md#owner-only-actions).
+**Current limitation:** the repository's default-branch ruleset blocks branch deletion and force-pushes and requires the `required` status check, but it does **not** yet require pull requests. A commit can therefore still be pushed directly to `main` once it has passed the `required` check on another branch. Adding the pull-request requirement is a tracked owner action; see [docs/security/openssf-readiness.md](docs/security/openssf-readiness.md#owner-only-actions).
 
 ## Releases
 

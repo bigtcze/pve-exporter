@@ -112,3 +112,28 @@ jobs:
           name: reproducible-checksums
           path: checksums.txt
           if-no-files-found: error
+
+  # Aggregate check: the only check to require in branch protection. Fails unless
+  # every job above finished with exactly "success" (failure, cancelled and skipped all fail).
+  required:
+    needs: [test, security, reproducible-build]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      TEST_RESULT: ${{ needs.test.result }}
+      SECURITY_RESULT: ${{ needs.security.result }}
+      REPRODUCIBLE_BUILD_RESULT: ${{ needs.reproducible-build.result }}
+
+    steps:
+      - name: Require all jobs to succeed
+        run: |
+          status=0
+          for var in TEST_RESULT SECURITY_RESULT REPRODUCIBLE_BUILD_RESULT; do
+            result="${!var}"
+            if [ "$result" != "success" ]; then
+              echo "::error::$var is '$result', expected 'success'" >&2
+              status=1
+            fi
+          done
+          exit "$status"
