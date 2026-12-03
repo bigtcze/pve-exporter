@@ -20,11 +20,11 @@ The project's contracts are in [AGENTS.md](AGENTS.md) and [`.agents/`](.agents/)
 
 Changes are expected to arrive through pull requests, with CI passing (`test`, `security` and `reproducible-build` jobs in [`required.yml`](.github/workflows/required.yml), gated by the aggregate `required` check).
 
-**Current limitation:** the repository's default-branch ruleset blocks branch deletion and force-pushes and requires the `required` status check, but it does **not** yet require pull requests. A commit can therefore still be pushed directly to `main` once it has passed the `required` check on another branch. Adding the pull-request requirement is a tracked owner action; see [docs/security/openssf-readiness.md](docs/security/openssf-readiness.md#owner-only-actions).
+**Current limitation:** the repository's default-branch ruleset blocks branch deletion and force-pushes and requires the `required` status check, but it does **not** yet require pull requests or reviews, and it does not require a branch to be up to date before merging. A commit can therefore still be pushed directly to `main` once it has passed the `required` check on another ref. Adding the pull-request requirement is a tracked owner action; see [docs/security/openssf-readiness.md](docs/security/openssf-readiness.md#owner-only-actions).
 
 ## Releases
 
-Releases are created only by the maintainer, by pushing a `v*` tag. The [release workflow](.github/workflows/release.yml) builds the assets and creates the GitHub release for that tag. Release notes come from the annotated tag message. Release artifacts are the binaries and `checksums.txt` listed in the README.
+The repository defines the technical quality gate for releases; it does not decide when a release happens, which version it uses, or whether it is approved. Those decisions are made outside the repository. A release is published by pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI check is green. The [release workflow](.github/workflows/release.yml) then refuses to publish unless the tag is a stable annotated tag on that commit, its message has real release notes, and a successful `required` run exists for that commit on `main`. It then builds, attests and publishes the GitHub release. Release artifacts are the binaries and `checksums.txt` listed in the README.
 
 ## Continuity
 

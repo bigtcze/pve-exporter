@@ -3,6 +3,7 @@
 This contract defines **how** a release is qualified; it does not prescribe **when** a release is scheduled.
 
 - Preserve semantic versioning, existing release-tag workflow and meaningful annotated-tag release notes. Review release source and verify tests/race checks/lint and independent quality findings before tagging.
+- `release.yml` is tag-triggered and publishes only after these checks pass, before any attestation or GitHub Release is created: the tag is a stable `vMAJOR.MINOR.PATCH` (no pre-release, build metadata or other `v*` names); it is an annotated tag object; its commit equals the checked-out `GITHUB_SHA`; the tag message has a non-empty subject and a body that is not a placeholder (`scripts/release-notes.sh`); and the same commit has a successful `required.yml` push run on `main`. Release notes are passed to the release step as a file, verbatim.
 - Build and actually verify the currently documented Linux binaries: amd64, arm64 and ARMv7, plus matching `checksums.txt`. Asset names, architectures and checksums are public installation/update contracts.
 - Verify the published GitHub release exists, its files are downloadable, checksums match the uploaded bytes, documentation is current, and the result corresponds to the approved source commit.
 - Assess Go toolchain and dependency changes for binary compatibility and supported host environments.
