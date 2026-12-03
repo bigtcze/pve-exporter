@@ -40,7 +40,7 @@ Key open items: the default-branch ruleset does not require pull requests (OSPS-
 - **Not** a Scorecard score: `https://api.scorecard.dev/projects/github.com/bigtcze/pve-exporter` returned 404 on 2026-11-25, and results appear only after `scorecard.yml` runs on `main` after merge.
 - **Not** verified MFA for the maintainer account: the API does not expose it.
 - **Not** signed or attested releases for existing versions. v1.14.4 has no attestation and its tags are not GPG-signed.
-- **Not** protected default-branch merges: direct pushes to `main` are not blocked by branch rules.
+- **Not** protected default-branch merges: branch rules require the `required` check but not pull requests, so commits that passed `required` on another ref can still be pushed directly to `main`.
 - **Not** TLS certificate verification by default. The exporter's default `insecure_skip_verify: true` means the Proxmox API connection and its credentials are not verified; the Silver TLS rows are Unmet for that reason.
 - **Not** publisher authentication for release downloads. Checksums and binaries come from the same HTTPS channel; attestations cover only releases built after this PR.
 - **Not** a Best Practices passing badge today. `achieve_passing` is Unmet: registration has not happened and Passing items are open.
@@ -142,7 +142,7 @@ Repository files and commands behind the statuses:
 - Security documents: `SECURITY.md`, `docs/security/threat-model.md`.
 - Governance: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `docs/ROADMAP.md`.
 - Dependencies: `go.mod`, `go.sum`, `renovate.json`.
-- Checks behind these statuses, all run by `required.yml` at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
+- Checks behind these statuses, all run by the CI workflow (then `ci.yml`, now `required.yml`) at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
 - GitHub API, verified 2026-11-25: private vulnerability reporting enabled; default-branch ruleset `27497346` (deletion and non-fast-forward rules); re-verified 2026-12-03: deletion, non-fast-forward and required status check `required` rules, no pull-request rule; security settings as listed in Owner-only actions; Scorecard API 404.
 
 ## Best Practices
@@ -210,7 +210,7 @@ Repository files and commands behind the statuses:
 | `vulnerabilities_fixed_60_days` | MUST | Partial | govulncheck runs in CI and reports no known vulnerabilities ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), security job). Time-to-fix for past advisories was not assessed. | Owner: track future advisories against the 60-day target. |
 | `vulnerabilities_critical_fixed` | SHOULD | Partial | No critical vulnerabilities found by govulncheck now; critical-fix history was not assessed. | — |
 | `no_leaked_credentials` | MUST | Met | gitleaks git --redact . runs in the CI security job and reports no leaks ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). config.yml is gitignored. | Owner: enable GitHub secret scanning and push protection (not verified as enabled). |
-| `static_analysis` | MUST | Met | gosec ./..., golangci-lint and govulncheck run in CI (required.yml test and security jobs; [CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
+| `static_analysis` | MUST | Met | gosec ./..., golangci-lint and govulncheck run in CI (required.yml test and security jobs; [CI run 45650125770, then ci.yml](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
 | `static_analysis_common_vulnerabilities` | SUGGESTED | Met | gosec covers common Go vulnerability classes; 5 findings triaged with #nosec justifications, 0 open. | — |
 | `static_analysis_fixed` | MUST | Met | gosec reports 0 open findings; each finding was fixed or justified (see Inherited debt section). | — |
 | `static_analysis_often` | SUGGESTED | Met | Static analysis runs on every pull request and push to main, and weekly (required.yml schedule). | — |
@@ -249,7 +249,7 @@ Repository files and commands behind the statuses:
 | `build_standard_variables` | MUST | N/A | Go build via `go build` and mise; no autotools-style build variables apply. Release build variables (CGO_ENABLED, GOOS, GOARCH, GOARM) are documented in scripts/build-release.sh. | — |
 | `build_preserve_debug` | SHOULD | Partial | Release binaries are built with -s -w (symbols stripped) by design. Local `go build` keeps debug info. | Owner: decide whether release builds should keep debug info. |
 | `build_non_recursive` | MUST | Met | Makefile and mise tasks invoke go and scripts directly; none recurse into themselves. | — |
-| `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds from two clones and compares checksums; the required.yml reproducible-build job runs it ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
+| `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds from two clones and compares checksums; the required.yml reproducible-build job runs it ([CI run 45650125770, then ci.yml](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
 | `installation_common` | MUST | Met | README 'Systemd Installation' with release binaries and a systemd unit. | — |
 | `installation_standard_variables` | MUST | N/A | Single binary installed to a documented path (/usr/local/bin/pve-exporter); no configurable install prefix is provided. | — |
 | `installation_development_quick` | MUST | Met | CONTRIBUTING.md 'Local Commands': mise install and mise run verify. | — |

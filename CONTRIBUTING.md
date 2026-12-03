@@ -22,7 +22,7 @@ Discussions are not enabled for this repository; use Issues for questions as wel
 2. Fork or branch from `main`, and keep each pull request focused on one change.
 3. Run the local checks described below. CI runs the same gates on every pull request to `main`.
 4. Describe what changed, why, and how it was verified. Link the related issue.
-5. Expect review feedback. The maintainer reviews and merges pull requests, and CI is expected to pass first. Branch rules do not yet enforce this; see [GOVERNANCE.md](GOVERNANCE.md#review-and-merge).
+5. Expect review feedback. The maintainer reviews and merges pull requests, and CI is expected to pass first. Branch rules require the `required` CI check for commits on `main` but do not yet require pull requests or review; see [GOVERNANCE.md](GOVERNANCE.md#review-and-merge).
 
 ## Acceptable Contributions
 
