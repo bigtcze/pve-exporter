@@ -107,7 +107,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 ### 11. Release artifacts and build pipeline
 
 - Release binaries are built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and fixed build metadata by `scripts/build-release.sh`. `scripts/check-reproducible.sh` compares two independent builds. Releases built after this change are attested with `actions/attest-build-provenance`.
-- Workflow permissions are read-only by default. The `build` job is read-only; the `release` job, which runs only for `v*` tags, requests `contents: write`, `id-token: write` and `attestations: write` for release creation and attestation. Third-party actions are pinned to full commit SHAs. Dependency vulnerabilities are checked with `govulncheck` (CI `security` job); static analysis with `gosec`; secret leakage with `gitleaks`.
+- Workflow permissions are read-only by default. The `build` job is read-only; the `release` job, which runs only for `v*` tags, requests `contents: write`, `id-token: write`, `attestations: write` and `actions: read` (to confirm the tagged commit's `required` CI run) for release creation and attestation. Third-party actions are pinned to full commit SHAs. Dependency vulnerabilities are checked with `govulncheck` (CI `security` job); static analysis with `gosec`; secret leakage with `gitleaks`.
 - **Residual risk:** tags are annotated but **not GPG-signed**, and releases published before this change were not reproducible or attested.
 
 ### 12. Secrets in source control
