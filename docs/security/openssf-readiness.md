@@ -31,7 +31,7 @@ Scope of the criteria: the Best Practices badge is not awarded until the project
 
 Passing and Silver tables include every ID from the lists, so a criterion missing from a table is a bug in this document.
 
-Key open items: the default-branch ruleset does not require pull requests or status checks (OSPS-AC-03.01); secret scanning and push protection are disabled (OSPS-BR-07.01); TLS certificate verification is off by default (Silver `crypto_certificate_verification` and `crypto_verification_private` are Unmet); the Best Practices badge is blocked by registration and open Passing items (Silver `achieve_passing`); no second maintainer or access-recovery arrangement exists (Silver `access_continuity`, `bus_factor`); the Scorecard result is not yet published; and no attested release exists yet.
+Key open items: the default-branch ruleset does not require pull requests (OSPS-AC-03.01); secret scanning and push protection are disabled (OSPS-BR-07.01); TLS certificate verification is off by default (Silver `crypto_certificate_verification` and `crypto_verification_private` are Unmet); the Best Practices badge is blocked by registration and open Passing items (Silver `achieve_passing`); no second maintainer or access-recovery arrangement exists (Silver `access_continuity`, `bus_factor`); the Scorecard result is not yet published; and no attested release exists yet.
 
 ## Must not be claimed yet
 
@@ -51,7 +51,7 @@ Key open items: the default-branch ruleset does not require pull requests or sta
 
 1. **Register at bestpractices.dev** for the project and complete the self-assessment, using this document as the source. Add the Best Practices badge only after registration.
 2. **Attest MFA** for the `bigtcze` account (OSPS-AC-01.01). The GitHub API does not expose 2FA status; it returns null.
-3. **Add a pull-request requirement and required status checks** `test`, `security` and `reproducible-build` to default-branch ruleset `27497346` (OSPS-AC-03.01). Keep the existing deletion and non-fast-forward rules.
+3. **Add a pull-request requirement** to default-branch ruleset `27497346` (OSPS-AC-03.01). Keep the existing deletion, non-fast-forward and `required` status-check rules.
 4. **Enable secret scanning and push protection** under repository security settings (OSPS-BR-07.01; Silver/Passing no_leaked_credentials).
 5. **Enable Dependabot alerts** (not Dependabot version or security-update PRs). Renovate remains the update bot.
 6. **Optionally enable `sha_pinning_required`** in Actions settings. All workflow `uses:` entries are pinned to full commit SHAs now.
@@ -143,7 +143,7 @@ Repository files and commands behind the statuses:
 - Governance: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `docs/ROADMAP.md`.
 - Dependencies: `go.mod`, `go.sum`, `renovate.json`.
 - Checks behind these statuses, all run by `required.yml` at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
-- GitHub API, verified 2026-11-25: private vulnerability reporting enabled; default-branch ruleset `27497346` (deletion and non-fast-forward rules); security settings as listed in Owner-only actions; Scorecard API 404.
+- GitHub API, verified 2026-11-25: private vulnerability reporting enabled; default-branch ruleset `27497346` (deletion and non-fast-forward rules); re-verified 2026-12-03: deletion, non-fast-forward and required status check `required` rules, no pull-request rule; security settings as listed in Owner-only actions; Scorecard API 404.
 
 ## Best Practices
 
@@ -285,7 +285,7 @@ Repository files and commands behind the statuses:
 |---|---|---|---|---|
 | `OSPS-AC-01.01` | MUST | Owner | Not verifiable through the API. MFA for the maintainer account is attested by the owner. | Owner: attest MFA for the bigtcze account. |
 | `OSPS-AC-02.01` | MUST | Owner | Sole admin is the owner (gh API). Collaborator roles are assigned manually by the admin in GitHub; the current collaborator list and default role were not checked via API in this assessment. | Owner: confirm there are no collaborators beyond the owner, and assign any new one a minimal role manually. |
-| `OSPS-AC-03.01` | MUST | Unmet | Default-branch ruleset 27497346 (active, no bypass actors) has only `deletion` and `non_fast_forward` rules. Direct pushes to main are not blocked. | Owner: add 'require pull request' and required status checks test, security, reproducible-build to ruleset 27497346. |
+| `OSPS-AC-03.01` | MUST | Unmet | Default-branch ruleset 27497346 (active, no bypass actors) has `deletion`, `non_fast_forward` and `required_status_checks` (`required`) rules but no pull-request rule. Commits that passed `required` on another ref can still be pushed directly to main. | Owner: add 'require pull request' to ruleset 27497346. |
 | `OSPS-AC-03.02` | MUST | Met | Ruleset 27497346 blocks branch deletion and non-fast-forward (force) pushes (gh API, 2026-11-25). | — |
 | `OSPS-BR-01.01` | MUST | Met | release.yml and required.yml use no untrusted event metadata in run: blocks; ${{ github.ref }} is passed through env. Verified by grep (no pull_request_target). | — |
 | `OSPS-BR-01.02` | MUST | N/A | Retired in ossf/security-baseline PR 443. No action required. | — |
