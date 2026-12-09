@@ -3,7 +3,7 @@
 idiomatic_version_file_enable_tools = ["go"]
 
 [tools]
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 "aqua:securego/gosec" = "2.30.0"
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
