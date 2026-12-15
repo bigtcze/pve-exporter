@@ -35,7 +35,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 
 ## Coding Standards
 
-- Format with `gofmt`. Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used).
+- Format with `gofmt`. Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used). Workflows and shell scripts are checked by `mise run lint-shell` (actionlint and ShellCheck).
 - Follow [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) guide.
 - Use the Go version in `go.mod`, with [mise](https://mise.jdx.dev/) as the tool runner.
 - Keep package boundaries as described in [AGENTS.md](AGENTS.md); avoid unused abstraction.
@@ -55,8 +55,8 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 From the repository root:
 
 ```bash
-mise install            # Go, golangci-lint, gosec, govulncheck and gitleaks at pinned versions
-mise run verify         # full gate: coverage, lint, security, build, reproducible-build check
+mise install            # Go, golangci-lint, actionlint, ShellCheck, gosec, govulncheck and gitleaks at pinned versions
+mise run verify         # full gate: coverage, lint, lint-shell, security, build, reproducible-build check
 ```
 
 Individual tasks:
@@ -66,6 +66,7 @@ Individual tasks:
 | `mise run test` | `go test -race ./...` |
 | `mise run coverage` | race tests with coverage profile and the 80% gate |
 | `mise run lint` | pinned `golangci-lint run` |
+| `mise run lint-shell` | `actionlint` (workflows, with ShellCheck on `run:` blocks) and `shellcheck` on tracked `*.sh` files |
 | `mise run security` | `gosec ./...`, `govulncheck ./...`, `gitleaks git --redact .` |
 | `mise run build` | `go build -v .` |
 | `mise run repro` | builds the release assets twice and compares checksums |

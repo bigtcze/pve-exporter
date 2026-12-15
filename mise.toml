@@ -4,6 +4,8 @@ idiomatic_version_file_enable_tools = ["go"]
 
 [tools]
 golangci-lint = "2.16.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+shellcheck = "0.12.0"
 "aqua:securego/gosec" = "2.30.0"
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
@@ -22,6 +24,17 @@ scripts/check-coverage.sh coverage.out 80
 [tasks.lint]
 description = "Run pinned golangci-lint"
 run = "golangci-lint run"
+
+[tasks.lint-shell]
+description = "Run actionlint (workflows, with ShellCheck on run: blocks) and ShellCheck on tracked scripts"
+# actionlint silently skips its ShellCheck rule when the binary is missing, so fail first.
+run = """
+command -v shellcheck >/dev/null || { echo "lint-shell: shellcheck not found on PATH" >&2; exit 1; }
+status=0
+actionlint || status=1
+git ls-files -z '*.sh' | xargs -0 shellcheck || status=1
+exit "$status"
+"""
 
 [tasks.build]
 description = "Build the exporter"
@@ -44,6 +57,7 @@ description = "Run the full local engineering gate"
 run = """
 mise run coverage
 mise run lint
+mise run lint-shell
 mise run security
 mise run build
 mise run repro

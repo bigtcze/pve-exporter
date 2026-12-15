@@ -3,6 +3,7 @@
 ## Required baseline
 - `mise run test`: Go unit/regression suite with `-race`; PR CI also records coverage.
 - `mise run lint`: pinned golangci-lint.
+- `mise run lint-shell`: pinned actionlint (workflows, including ShellCheck on `run:` blocks) and ShellCheck on tracked `*.sh` files.
 - `mise run build`: compile the exporter.
 - An applicable test failure is a release blocker; don't skip it or replace behavior tests with superficial mocks of the functions under test.
 
