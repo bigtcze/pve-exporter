@@ -49,6 +49,9 @@ jobs:
       - name: Run golangci-lint
         run: mise exec -- golangci-lint run
 
+      - name: Run actionlint and ShellCheck
+        run: mise run lint-shell
+
       - name: Build
         run: mise exec -- go build -v .
 
