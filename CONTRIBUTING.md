@@ -56,7 +56,7 @@ From the repository root:
 
 ```bash
 mise install            # Go, golangci-lint, actionlint, ShellCheck, gosec, govulncheck and gitleaks at pinned versions
-mise run verify         # full gate: coverage, lint, lint-shell, security, build, reproducible-build check
+mise run verify         # full gate: coverage, lint, lint-shell, check-assets, security, build, reproducible-build check
 ```
 
 Individual tasks:
@@ -69,6 +69,7 @@ Individual tasks:
 | `mise run lint-shell` | `actionlint` (workflows, with ShellCheck on `run:` blocks) and `shellcheck` on tracked `*.sh` files |
 | `mise run security` | `gosec ./...`, `govulncheck ./...`, `gitleaks git --redact .` |
 | `mise run build` | `go build -v .` |
+| `mise run check-assets` | `promtool` check of `examples/prometheus.yml` and the complete exposition, plus the Grafana dashboard PromQL and metric-name contract test |
 | `mise run repro` | builds the release assets twice and compares checksums |
 
 The `make` targets in the `Makefile` still work with an installed Go toolchain.

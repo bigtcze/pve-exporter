@@ -37,6 +37,9 @@ pve_lxc_disk_write_bytes_total{name="proxy-ct",node="pve1",vmid="200"} 5.3687091
 # HELP pve_lxc_ha_managed LXC is managed by HA (1=yes, 0=no)
 # TYPE pve_lxc_ha_managed gauge
 pve_lxc_ha_managed{name="proxy-ct",node="pve1",vmid="200"} 1
+# HELP pve_lxc_last_backup_timestamp Unix timestamp of last successful backup
+# TYPE pve_lxc_last_backup_timestamp gauge
+pve_lxc_last_backup_timestamp{name="proxy-ct",node="pve1",vmid="200"} 1.7100036e+09
 # HELP pve_lxc_memory_max_bytes LXC maximum memory in bytes
 # TYPE pve_lxc_memory_max_bytes gauge
 pve_lxc_memory_max_bytes{name="proxy-ct",node="pve1",vmid="200"} 1.073741824e+09
