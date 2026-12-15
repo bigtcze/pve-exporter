@@ -105,16 +105,9 @@ pve_sensor_voltage_volts{adapter="ISA adapter",chip="nct6798-isa-0290",node=%[1]
 `, host)
 
 	c := newLocalCollector(t)
-	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSensorsMetrics), strings.NewReader(want), sensorFamilies...); err != nil {
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSensorsMetrics), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-var sensorFamilies = []string{
-	"pve_sensor_temperature_celsius",
-	"pve_sensor_fan_rpm",
-	"pve_sensor_voltage_volts",
-	"pve_sensor_power_watts",
 }
 
 func TestCollectSensorsMalformedJSONEmitsNothing(t *testing.T) {
@@ -267,18 +260,9 @@ pve_disk_power_on_hours{device="nvme0n1",model="Samsung SSD 980",node="pve1",ser
 # TYPE pve_disk_temperature_celsius gauge
 pve_disk_temperature_celsius{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 41
 `
-	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSmartMetrics), strings.NewReader(want), smartFamilies...); err != nil {
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSmartMetrics), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-var smartFamilies = []string{
-	"pve_disk_health_status",
-	"pve_disk_temperature_celsius",
-	"pve_disk_power_on_hours",
-	"pve_disk_data_written_bytes",
-	"pve_disk_available_spare_percent",
-	"pve_disk_percentage_used",
 }
 
 // sdb has only 6 fields (<14) and is omitted; sdc is an all-zero whole disk
@@ -344,17 +328,9 @@ pve_disk_writes_completed_total{device="nvme0n1",node=%[1]q} 100
 `, host)
 	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(func(ch chan<- prometheus.Metric) {
 		c.collectDiskIOMetrics(ch, host)
-	}), strings.NewReader(want), diskIOFamilies...); err != nil {
+	}), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-var diskIOFamilies = []string{
-	"pve_disk_read_bytes_total",
-	"pve_disk_write_bytes_total",
-	"pve_disk_reads_completed_total",
-	"pve_disk_writes_completed_total",
-	"pve_disk_io_time_seconds_total",
 }
 
 // A non-numeric counter makes procfs fail the whole file; no disk I/O series
@@ -463,23 +439,9 @@ pve_zfs_arc_size_bytes{node=%[1]q} 8.589934592e+09
 # TYPE pve_zfs_arc_target_size_bytes gauge
 pve_zfs_arc_target_size_bytes{node=%[1]q} 9.663676416e+09
 `, host)
-	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want), arcFamilies...); err != nil {
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-var arcFamilies = []string{
-	"pve_zfs_arc_size_bytes",
-	"pve_zfs_arc_min_size_bytes",
-	"pve_zfs_arc_max_size_bytes",
-	"pve_zfs_arc_hits_total",
-	"pve_zfs_arc_misses_total",
-	"pve_zfs_arc_hit_ratio_percent",
-	"pve_zfs_arc_target_size_bytes",
-	"pve_zfs_arc_l2_hits_total",
-	"pve_zfs_arc_l2_misses_total",
-	"pve_zfs_arc_l2_size_bytes",
-	"pve_zfs_arc_l2_header_size_bytes",
 }
 
 func TestZFSARCMissingFileEmitsNothing(t *testing.T) {
@@ -509,7 +471,7 @@ pve_zfs_arc_misses_total{node=%[1]q} 0
 # TYPE pve_zfs_arc_size_bytes gauge
 pve_zfs_arc_size_bytes{node=%[1]q} 1024
 `, host)
-	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want), arcFamilies...); err != nil {
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want)); err != nil {
 		t.Fatal(err)
 	}
 }

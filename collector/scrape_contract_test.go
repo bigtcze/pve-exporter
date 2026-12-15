@@ -32,10 +32,10 @@ var nondeterministicFamilies = []string{
 	"pve_exporter_build_info",
 }
 
-// localFamilies are produced from local-host fixtures whose series carry the
-// runtime hostname. They are linted and gathered like every other family but
-// are left out of the host-independent golden comparison; their values are
-// asserted exactly in local_sources_test.go.
+// localFamilies are local-host families whose labels depend on the runtime
+// hostname or on local-source fixtures. They are linted and gathered like every
+// other family but are left out of the golden comparison; their exact
+// exposition is asserted in local_sources_test.go.
 var localFamilies = []string{
 	"pve_disk_data_written_bytes",
 	"pve_disk_health_status",
