@@ -542,6 +542,8 @@ Labels: `node`, `device`, `model`, `serial`, `type`. These metrics require the l
 
 Import dashboard [24550 from Grafana.com](https://grafana.com/grafana/dashboards/24550), or import [`grafana/pve-exporter.json`](grafana/pve-exporter.json).
 
+The repository checks the shipped assets in CI (`mise run check-assets`): [`examples/prometheus.yml`](examples/prometheus.yml) and the fixture-backed exposition are validated with the pinned `promtool`, and every dashboard PromQL query must parse and reference only metric names and labels that the exporter emits. Grafana variables and macros (`$node`, `$__range`) are replaced with fixed values before parsing. These checks confirm syntax and names, not that a panel shows correct data at runtime. The Prometheus lint reports only the published legacy names listed in the test suite; these names are kept for compatibility.
+
 ## Security
 
 - The metrics endpoint (`/metrics`, `/health`, and the root page) is plain HTTP with no authentication. Bind `LISTEN_ADDRESS` to a trusted interface, restrict the port with a firewall to your Prometheus host, or place it behind a reverse proxy that terminates TLS and authenticates clients.
@@ -552,14 +554,14 @@ Import dashboard [24550 from Grafana.com](https://grafana.com/grafana/dashboards
 
 ## Development
 
-The Go toolchain is selected from `go.mod` by [mise](https://mise.jdx.dev/), while `mise.toml` pins golangci-lint, actionlint and ShellCheck. From the repository root:
+The Go toolchain is selected from `go.mod` by [mise](https://mise.jdx.dev/), while `mise.toml` pins golangci-lint, actionlint, ShellCheck and promtool. From the repository root:
 
 ```bash
 mise install
 mise run verify
 ```
 
-`mise run verify` runs these tasks in order: `coverage` (race tests with the 80% statement gate), `lint`, `lint-shell` (actionlint for the GitHub workflows, including ShellCheck on their `run:` blocks, and ShellCheck on tracked `*.sh` files), `security` (gosec, govulncheck and gitleaks), `build`, and `repro` (a two-build reproducibility check). You can run each one separately, for example `mise run test`, `mise run lint`, `mise run lint-shell`, or `mise run build`. The existing `make build` and `make test` commands still work with an installed Go toolchain. For the engineering, metrics, security, test and release-quality contracts, start with [AGENTS.md](AGENTS.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+`mise run verify` runs these tasks in order: `coverage` (race tests with the 80% statement gate), `lint`, `lint-shell` (actionlint for the GitHub workflows, including ShellCheck on their `run:` blocks, and ShellCheck on tracked `*.sh` files), `check-assets` (promtool checks of the Prometheus config and exposition, and the Grafana dashboard PromQL contract), `security` (gosec, govulncheck and gitleaks), `build`, and `repro` (a two-build reproducibility check). You can run each one separately, for example `mise run test`, `mise run lint`, `mise run lint-shell`, or `mise run build`. The existing `make build` and `make test` commands still work with an installed Go toolchain. For the engineering, metrics, security, test and release-quality contracts, start with [AGENTS.md](AGENTS.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing and Governance
 

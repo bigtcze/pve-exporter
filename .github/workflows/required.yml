@@ -52,6 +52,9 @@ jobs:
       - name: Run actionlint and ShellCheck
         run: mise run lint-shell
 
+      - name: Validate Prometheus and Grafana assets
+        run: mise run check-assets
+
       - name: Build
         run: mise exec -- go build -v .
 
