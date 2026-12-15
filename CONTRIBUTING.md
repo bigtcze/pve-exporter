@@ -48,6 +48,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 - Statement coverage must stay at or above **80%**. `mise run coverage` enforces this gate.
 - Do not skip, delete or weaken existing assertions to make a change pass. Explain any removed test in the pull request.
 - Race-detector runs are required (`mise run test` and `mise run coverage` use `-race`).
+- Collector metric changes are checked by the golden scrape contract (`collector/testdata/complete_scrape.prom`, see `.agents/TEST_STRATEGY.md`). After an intentional metric change, regenerate it with `PVE_UPDATE_GOLDEN=1 go test -run TestCompleteScrapeGoldenContract ./collector/` and review the diff. Do not add a new lint exception to silence a finding; the exception list in `collector/scrape_contract_test.go` is for published legacy names only.
 
 ## Local Commands
 
