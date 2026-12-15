@@ -515,7 +515,7 @@ Labels: `node`, `chip`, `adapter`, `sensor`. Metrics require local readings from
 
 #### Disk I/O
 
-Labels: `node`, `device`. These local metrics require readable `/proc/diskstats`, not root privileges. The collector filters partition-like names and the `loop`, `ram`, `zd`, and `dm-` device prefixes.
+Labels: `node`, `device`. These local metrics require readable `/proc/diskstats`, not root privileges. If `/proc/diskstats` is unreadable or malformed, the disk I/O series are omitted for that scrape rather than reported as zero. The collector filters partition-like names and the `loop`, `ram`, `zd`, and `dm-` device prefixes.
 
 | Metric | Description |
 |--------|-----------|

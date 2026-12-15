@@ -1,14 +1,15 @@
 package collector
 
 import (
-	"bufio"
 	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/procfs/blockdevice"
 )
 
 const (
@@ -25,8 +26,9 @@ const (
 var (
 	// Default path for SMART data JSON file
 	smartDataPath = "/var/lib/pve-exporter/smart.json"
-	// Path to diskstats
-	diskstatsPath = "/proc/diskstats"
+	// Proc mount point holding diskstats (<procMountPoint>/diskstats). Test seam:
+	// tests point it at a temp dir with a diskstats fixture; production uses /proc.
+	procMountPoint = "/proc"
 )
 
 // SmartData represents the JSON structure from pve-smart-collector.sh
@@ -50,7 +52,7 @@ type DiskInfo struct {
 	PercentageUsed        float64 `json:"percentage_used,omitempty"`
 }
 
-// collectDiskMetrics reads SMART data from JSON file and disk I/O from /proc/diskstats
+// collectDiskMetrics reads SMART data from JSON file and disk I/O from diskstats
 func (c *ProxmoxCollector) collectDiskMetrics(ch chan<- prometheus.Metric) {
 	hostname := getHostname()
 
@@ -126,23 +128,27 @@ func (c *ProxmoxCollector) collectSmartMetrics(ch chan<- prometheus.Metric) {
 	}
 }
 
-// collectDiskIOMetrics reads disk I/O stats from /proc/diskstats
+// collectDiskIOMetrics reads disk I/O stats from <procMountPoint>/diskstats
 func (c *ProxmoxCollector) collectDiskIOMetrics(ch chan<- prometheus.Metric, hostname string) {
-	file, err := os.Open(diskstatsPath)
+	fs, err := blockdevice.NewFS(procMountPoint, "")
 	if err != nil {
-		// /proc/diskstats not available (e.g., not Linux)
+		// proc filesystem not available (e.g., not Linux)
 		return
 	}
-	defer func() { _ = file.Close() }()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) < 14 {
-			continue
+	stats, err := fs.ProcDiskstats()
+	if err != nil {
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			// diskstats not readable: nothing to report
+			return
 		}
+		// Malformed content: the whole file is untrustworthy, so emit no disk I/O series
+		c.logger.Warn("failed to parse diskstats, omitting disk I/O metrics for this scrape", "error", err)
+		return
+	}
 
-		device := fields[2]
+	for _, d := range stats {
+		device := d.DeviceName
 
 		// Skip partitions (only whole disks) - partitions have numbers at the end after letters
 		// e.g., sda1, nvme0n1p1 are partitions; sda, nvme0n1 are disks
@@ -156,36 +162,17 @@ func (c *ProxmoxCollector) collectDiskIOMetrics(ch chan<- prometheus.Metric, hos
 			continue
 		}
 
-		// Parse diskstats fields (Linux kernel documentation)
-		// Field 1: reads completed successfully
-		// Field 2: reads merged
-		// Field 3: sectors read
-		// Field 4: time spent reading (ms)
-		// Field 5: writes completed successfully
-		// Field 6: writes merged
-		// Field 7: sectors written
-		// Field 8: time spent writing (ms)
-		// Field 9: I/Os currently in progress
-		// Field 10: time spent doing I/Os (ms)
-		// Field 11: weighted time spent doing I/Os (ms)
-
-		readsCompleted, _ := strconv.ParseFloat(fields[3], 64)
-		sectorsRead, _ := strconv.ParseFloat(fields[5], 64)
-		writesCompleted, _ := strconv.ParseFloat(fields[7], 64)
-		sectorsWritten, _ := strconv.ParseFloat(fields[9], 64)
-		ioTimeMs, _ := strconv.ParseFloat(fields[12], 64)
-
-		// Each sector is 512 bytes
-		readBytes := sectorsRead * sectorSizeBytes
-		writeBytes := sectorsWritten * sectorSizeBytes
-		ioTimeSeconds := ioTimeMs / msPerSecond
+		// Each sector is 512 bytes; IOsTotalTicks is time spent doing I/Os (ms)
+		readBytes := float64(d.ReadSectors) * sectorSizeBytes
+		writeBytes := float64(d.WriteSectors) * sectorSizeBytes
+		ioTimeSeconds := float64(d.IOsTotalTicks) / msPerSecond
 
 		labels := []string{hostname, device}
 
 		ch <- prometheus.MustNewConstMetric(c.diskReadBytes, prometheus.CounterValue, readBytes, labels...)
 		ch <- prometheus.MustNewConstMetric(c.diskWriteBytes, prometheus.CounterValue, writeBytes, labels...)
-		ch <- prometheus.MustNewConstMetric(c.diskReadsCompleted, prometheus.CounterValue, readsCompleted, labels...)
-		ch <- prometheus.MustNewConstMetric(c.diskWritesCompleted, prometheus.CounterValue, writesCompleted, labels...)
+		ch <- prometheus.MustNewConstMetric(c.diskReadsCompleted, prometheus.CounterValue, float64(d.ReadIOs), labels...)
+		ch <- prometheus.MustNewConstMetric(c.diskWritesCompleted, prometheus.CounterValue, float64(d.WriteIOs), labels...)
 		ch <- prometheus.MustNewConstMetric(c.diskIOTime, prometheus.CounterValue, ioTimeSeconds, labels...)
 	}
 }

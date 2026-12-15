@@ -257,10 +257,22 @@ const smartFixture = `{
   ]
 }`
 
-func setSmartPaths(t *testing.T, smartPath, diskstats string) {
+// setSmartPaths points the SMART file and the proc mount point (which holds
+// diskstats) at fixtures. Pass a non-existent procDir to simulate no /proc.
+func setSmartPaths(t *testing.T, smartPath, procDir string) {
 	t.Helper()
 	overrideString(t, &smartDataPath, smartPath)
-	overrideString(t, &diskstatsPath, diskstats)
+	overrideString(t, &procMountPoint, procDir)
+}
+
+// writeProcDiskstats returns a proc mount point containing a diskstats file.
+func writeProcDiskstats(t *testing.T, content string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "diskstats"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func TestSmartMissingFileIsSilent(t *testing.T) {
@@ -357,17 +369,25 @@ func TestSmartFixtureMetricsAndOmission(t *testing.T) {
 	}
 }
 
+// sdb has only 6 fields (<14) and is omitted; sdc is an all-zero whole disk
+// (14 fields, pre-4.18 layout); sdd is a 20-field (5.5+) line.
 const diskstatsFixture = `   8       0 sda 1000 0 2048 300 500 0 4096 700 0 900 1000
    8       1 sda1 10 0 20 3 5 0 40 7 0 9 10
  259       0 nvme0n1 200 0 4096 50 100 0 8192 70 0 120 150
    7       0 loop0 1 0 8 0 0 0 0 0 0 0 0
  252       0 dm-0 1 0 8 0 0 0 0 0 0 0 0
-   8      16 sdb short
+   8      16 sdb 1 2 3
+   8      32 sdc 0 0 0 0 0 0 0 0 0 0 0
+   8      48 sdd 5 0 16 4 2 0 8 3 0 6 7 0 0 0 0 0 0
+`
+
+// diskstatsMalformedFixture has a valid sda line followed by a non-numeric counter.
+const diskstatsMalformedFixture = `   8       0 sda 1000 0 2048 300 500 0 4096 700 0 900 1000
+   8      16 sdb 1 x 3 4 5 6 7 8 9 10 11 12 13 14
 `
 
 func TestDiskIOFromDiskstatsFixture(t *testing.T) {
-	path := writeTestFile(t, "diskstats", diskstatsFixture)
-	setSmartPaths(t, filepath.Join(t.TempDir(), "absent.json"), path)
+	setSmartPaths(t, filepath.Join(t.TempDir(), "absent.json"), writeProcDiskstats(t, diskstatsFixture))
 	c := newLocalCollector(t)
 	host := getHostname()
 	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) {
@@ -393,6 +413,27 @@ func TestDiskIOFromDiskstatsFixture(t *testing.T) {
 		}
 	}
 
+	// Whole disk with all-zero counters: observed zeros must be emitted.
+	sdc := map[string]string{"node": host, "device": "sdc"}
+	for _, name := range []string{"pve_disk_read_bytes_total", "pve_disk_write_bytes_total", "pve_disk_reads_completed_total", "pve_disk_writes_completed_total", "pve_disk_io_time_seconds_total"} {
+		got := findSeries(t, series, name, sdc)
+		if got.value != 0 || got.typ != dto.MetricType_COUNTER {
+			t.Errorf("%s sdc = %v (%v), want 0 counter", name, got.value, got.typ)
+		}
+	}
+
+	// 20-field (kernel 5.5+) line: 16 sectors read, 8 written, 6 ms io time.
+	sdd := map[string]string{"node": host, "device": "sdd"}
+	if got := findSeries(t, series, "pve_disk_read_bytes_total", sdd); got.value != 16*512 {
+		t.Errorf("sdd read bytes = %v, want %v", got.value, 16*512)
+	}
+	if got := findSeries(t, series, "pve_disk_write_bytes_total", sdd); got.value != 8*512 {
+		t.Errorf("sdd write bytes = %v, want %v", got.value, 8*512)
+	}
+	if got := findSeries(t, series, "pve_disk_io_time_seconds_total", sdd); got.value != 0.006 {
+		t.Errorf("sdd io time = %v, want 0.006", got.value)
+	}
+
 	// Partitions, loop/dm devices and short lines are omitted.
 	for _, s := range series {
 		if d := s.labels["device"]; d == "sda1" || d == "loop0" || d == "dm-0" || d == "sdb" {
@@ -402,6 +443,18 @@ func TestDiskIOFromDiskstatsFixture(t *testing.T) {
 	nvme := map[string]string{"node": host, "device": "nvme0n1"}
 	if got := findSeries(t, series, "pve_disk_read_bytes_total", nvme); got.value != 4096*512 {
 		t.Fatalf("nvme read bytes = %v", got.value)
+	}
+}
+
+// A non-numeric counter makes procfs fail the whole file; no disk I/O series
+// may be emitted, not even the valid sda line before it (no partial set, no
+// fabricated zeros).
+func TestDiskIOMalformedDiskstatsEmitsNothing(t *testing.T) {
+	setSmartPaths(t, filepath.Join(t.TempDir(), "absent.json"), writeProcDiskstats(t, diskstatsMalformedFixture))
+	c := newLocalCollector(t)
+	metrics := collectMetrics(func(ch chan<- prometheus.Metric) { c.collectDiskIOMetrics(ch, "pve1") })
+	if len(metrics) != 0 {
+		t.Fatalf("malformed diskstats emitted %d metrics, want none", len(metrics))
 	}
 }
 
@@ -415,7 +468,7 @@ func TestDiskIOMissingDiskstatsEmitsNothing(t *testing.T) {
 }
 
 func TestCollectDiskMetricsCombinesSources(t *testing.T) {
-	setSmartPaths(t, writeTestFile(t, "smart.json", smartFixture), writeTestFile(t, "diskstats", diskstatsFixture))
+	setSmartPaths(t, writeTestFile(t, "smart.json", smartFixture), writeProcDiskstats(t, diskstatsFixture))
 	c := newLocalCollector(t)
 	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectDiskMetrics(ch) }))
 	if countFamily(series, "pve_disk_health_status") == 0 || countFamily(series, "pve_disk_read_bytes_total") == 0 {
