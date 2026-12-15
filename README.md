@@ -561,7 +561,7 @@ mise install
 mise run verify
 ```
 
-`mise run verify` runs these tasks in order: `coverage` (race tests with the 80% statement gate), `lint`, `lint-shell` (actionlint for the GitHub workflows, including ShellCheck on their `run:` blocks, and ShellCheck on tracked `*.sh` files), `security` (gosec, govulncheck and gitleaks), `build`, and `repro` (a two-build reproducibility check). You can run each one separately, for example `mise run test`, `mise run lint`, `mise run lint-shell`, or `mise run build`. The existing `make build` and `make test` commands still work with an installed Go toolchain. For the engineering, metrics, security, test and release-quality contracts, start with [AGENTS.md](AGENTS.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+`mise run verify` runs these tasks in order: `coverage` (race tests with the 80% statement gate), `lint`, `lint-shell` (actionlint for the GitHub workflows, including ShellCheck on their `run:` blocks, and ShellCheck on tracked `*.sh` files), `check-assets` (promtool checks of the Prometheus config and exposition, and the Grafana dashboard PromQL contract), `security` (gosec, govulncheck and gitleaks), `build`, and `repro` (a two-build reproducibility check). You can run each one separately, for example `mise run test`, `mise run lint`, `mise run lint-shell`, or `mise run build`. The existing `make build` and `make test` commands still work with an installed Go toolchain. For the engineering, metrics, security, test and release-quality contracts, start with [AGENTS.md](AGENTS.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing and Governance
 

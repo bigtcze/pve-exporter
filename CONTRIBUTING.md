@@ -55,7 +55,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 From the repository root:
 
 ```bash
-mise install            # Go, golangci-lint, actionlint, ShellCheck, gosec, govulncheck and gitleaks at pinned versions
+mise install            # Go, golangci-lint, actionlint, ShellCheck, promtool, gosec, govulncheck and gitleaks at pinned versions
 mise run verify         # full gate: coverage, lint, lint-shell, check-assets, security, build, reproducible-build check
 ```
 

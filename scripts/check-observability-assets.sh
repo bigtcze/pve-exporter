@@ -3,8 +3,11 @@
 #
 # Validates the Prometheus assets with the pinned promtool:
 #   1. examples/prometheus.yml must pass promtool's configuration check.
-#   2. The fixture-backed exposition (collector/testdata/complete_scrape.prom) must
-#      parse, and every promtool lint finding must be a documented legacy exception.
+#   2. The golden exposition (collector/testdata/complete_scrape.prom) must parse, and
+#      every promtool lint finding must be a documented legacy exception. The golden
+#      file leaves out localFamilies (hardware and ZFS families, which depend on the
+#      runtime hostname). TestCompleteScrapeLintFindings lints the full family set,
+#      local families included, against the same exceptions.
 #
 # Exceptions are not duplicated here. A finding is accepted only when the exact
 # {"<metric>", `<text>`} entry exists in legacyLintExceptions in

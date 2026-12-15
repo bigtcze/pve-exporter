@@ -137,6 +137,7 @@ func checkSelector(vs *parser.VectorSelector, families map[string]map[string]boo
 	if vs.Name == "" {
 		return fmt.Errorf("selector without a metric name is not supported")
 	}
+	// Non-pve metrics (external or built-in, such as up) are deliberately rejected: the dashboard uses none.
 	familyLabels, known := families[vs.Name]
 	if !known {
 		return fmt.Errorf("unknown metric %s: not in the fixture-backed scrape", vs.Name)
