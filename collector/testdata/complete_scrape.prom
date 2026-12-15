@@ -1,0 +1,336 @@
+# HELP pve_cluster_nodes_online Number of online nodes in cluster
+# TYPE pve_cluster_nodes_online gauge
+pve_cluster_nodes_online 1
+# HELP pve_cluster_nodes_total Total number of nodes in cluster
+# TYPE pve_cluster_nodes_total gauge
+pve_cluster_nodes_total 1
+# HELP pve_cluster_quorate Cluster has quorum (1=yes, 0=no)
+# TYPE pve_cluster_quorate gauge
+pve_cluster_quorate 1
+# HELP pve_exporter_up Whether the PVE API is reachable (1=yes, 0=no)
+# TYPE pve_exporter_up gauge
+pve_exporter_up 1
+# HELP pve_ha_resources_active Number of active HA resources
+# TYPE pve_ha_resources_active gauge
+pve_ha_resources_active 1
+# HELP pve_ha_resources_total Total number of HA managed resources
+# TYPE pve_ha_resources_total gauge
+pve_ha_resources_total 1
+# HELP pve_lxc_cpu_usage LXC CPU usage
+# TYPE pve_lxc_cpu_usage gauge
+pve_lxc_cpu_usage{name="proxy-ct",node="pve1",vmid="200"} 0.05
+# HELP pve_lxc_cpus Number of CPUs allocated to LXC
+# TYPE pve_lxc_cpus gauge
+pve_lxc_cpus{name="proxy-ct",node="pve1",vmid="200"} 2
+# HELP pve_lxc_disk_max_bytes LXC maximum disk in bytes
+# TYPE pve_lxc_disk_max_bytes gauge
+pve_lxc_disk_max_bytes{name="proxy-ct",node="pve1",vmid="200"} 1.073741824e+10
+# HELP pve_lxc_disk_read_bytes_total LXC disk read in bytes
+# TYPE pve_lxc_disk_read_bytes_total counter
+pve_lxc_disk_read_bytes_total{name="proxy-ct",node="pve1",vmid="200"} 1.073741824e+09
+# HELP pve_lxc_disk_used_bytes LXC disk usage in bytes
+# TYPE pve_lxc_disk_used_bytes gauge
+pve_lxc_disk_used_bytes{name="proxy-ct",node="pve1",vmid="200"} 2.147483648e+09
+# HELP pve_lxc_disk_write_bytes_total LXC disk write in bytes
+# TYPE pve_lxc_disk_write_bytes_total counter
+pve_lxc_disk_write_bytes_total{name="proxy-ct",node="pve1",vmid="200"} 5.36870912e+08
+# HELP pve_lxc_ha_managed LXC is managed by HA (1=yes, 0=no)
+# TYPE pve_lxc_ha_managed gauge
+pve_lxc_ha_managed{name="proxy-ct",node="pve1",vmid="200"} 1
+# HELP pve_lxc_memory_max_bytes LXC maximum memory in bytes
+# TYPE pve_lxc_memory_max_bytes gauge
+pve_lxc_memory_max_bytes{name="proxy-ct",node="pve1",vmid="200"} 1.073741824e+09
+# HELP pve_lxc_memory_used_bytes LXC memory usage in bytes
+# TYPE pve_lxc_memory_used_bytes gauge
+pve_lxc_memory_used_bytes{name="proxy-ct",node="pve1",vmid="200"} 5.36870912e+08
+# HELP pve_lxc_network_in_bytes_total LXC network input in bytes
+# TYPE pve_lxc_network_in_bytes_total counter
+pve_lxc_network_in_bytes_total{name="proxy-ct",node="pve1",vmid="200"} 2.68435456e+08
+# HELP pve_lxc_network_out_bytes_total LXC network output in bytes
+# TYPE pve_lxc_network_out_bytes_total counter
+pve_lxc_network_out_bytes_total{name="proxy-ct",node="pve1",vmid="200"} 1.34217728e+08
+# HELP pve_lxc_pid LXC process ID
+# TYPE pve_lxc_pid gauge
+pve_lxc_pid{name="proxy-ct",node="pve1",vmid="200"} 23456
+# HELP pve_lxc_pressure_cpu_full LXC CPU pressure full ratio
+# TYPE pve_lxc_pressure_cpu_full gauge
+pve_lxc_pressure_cpu_full{name="proxy-ct",node="pve1",vmid="200"} 0
+# HELP pve_lxc_pressure_cpu_some LXC CPU pressure some ratio
+# TYPE pve_lxc_pressure_cpu_some gauge
+pve_lxc_pressure_cpu_some{name="proxy-ct",node="pve1",vmid="200"} 0.01
+# HELP pve_lxc_pressure_io_full LXC I/O pressure full ratio
+# TYPE pve_lxc_pressure_io_full gauge
+pve_lxc_pressure_io_full{name="proxy-ct",node="pve1",vmid="200"} 0
+# HELP pve_lxc_pressure_io_some LXC I/O pressure some ratio
+# TYPE pve_lxc_pressure_io_some gauge
+pve_lxc_pressure_io_some{name="proxy-ct",node="pve1",vmid="200"} 0.005
+# HELP pve_lxc_pressure_memory_full LXC memory pressure full ratio
+# TYPE pve_lxc_pressure_memory_full gauge
+pve_lxc_pressure_memory_full{name="proxy-ct",node="pve1",vmid="200"} 0
+# HELP pve_lxc_pressure_memory_some LXC memory pressure some ratio
+# TYPE pve_lxc_pressure_memory_some gauge
+pve_lxc_pressure_memory_some{name="proxy-ct",node="pve1",vmid="200"} 0.01
+# HELP pve_lxc_status LXC status (1=running, 0=stopped)
+# TYPE pve_lxc_status gauge
+pve_lxc_status{name="proxy-ct",node="pve1",vmid="200"} 1
+# HELP pve_lxc_swap_max_bytes LXC maximum swap in bytes
+# TYPE pve_lxc_swap_max_bytes gauge
+pve_lxc_swap_max_bytes{name="proxy-ct",node="pve1",vmid="200"} 5.36870912e+08
+# HELP pve_lxc_swap_used_bytes LXC swap usage in bytes
+# TYPE pve_lxc_swap_used_bytes gauge
+pve_lxc_swap_used_bytes{name="proxy-ct",node="pve1",vmid="200"} 1.34217728e+08
+# HELP pve_lxc_uptime_seconds LXC uptime in seconds
+# TYPE pve_lxc_uptime_seconds gauge
+pve_lxc_uptime_seconds{name="proxy-ct",node="pve1",vmid="200"} 172800
+# HELP pve_node_cpu_cores Number of CPU cores per socket
+# TYPE pve_node_cpu_cores gauge
+pve_node_cpu_cores{node="pve1"} 8
+# HELP pve_node_cpu_load Node CPU load
+# TYPE pve_node_cpu_load gauge
+pve_node_cpu_load{node="pve1"} 0.15
+# HELP pve_node_cpu_mhz CPU frequency in MHz
+# TYPE pve_node_cpu_mhz gauge
+pve_node_cpu_mhz{node="pve1"} 3400
+# HELP pve_node_cpu_sockets Number of CPU sockets
+# TYPE pve_node_cpu_sockets gauge
+pve_node_cpu_sockets{node="pve1"} 2
+# HELP pve_node_cpus_total Total number of CPUs
+# TYPE pve_node_cpus_total gauge
+pve_node_cpus_total{node="pve1"} 16
+# HELP pve_node_idle Node idle CPU ratio
+# TYPE pve_node_idle gauge
+pve_node_idle{node="pve1"} 0.85
+# HELP pve_node_iowait Node I/O wait ratio
+# TYPE pve_node_iowait gauge
+pve_node_iowait{node="pve1"} 0.02
+# HELP pve_node_ksm_shared_bytes KSM shared memory in bytes
+# TYPE pve_node_ksm_shared_bytes gauge
+pve_node_ksm_shared_bytes{node="pve1"} 1.048576e+06
+# HELP pve_node_load1 Node load average 1 minute
+# TYPE pve_node_load1 gauge
+pve_node_load1{node="pve1"} 1.23
+# HELP pve_node_load15 Node load average 15 minutes
+# TYPE pve_node_load15 gauge
+pve_node_load15{node="pve1"} 3.45
+# HELP pve_node_load5 Node load average 5 minutes
+# TYPE pve_node_load5 gauge
+pve_node_load5{node="pve1"} 2.34
+# HELP pve_node_lxc_count Number of LXC containers
+# TYPE pve_node_lxc_count gauge
+pve_node_lxc_count{node="pve1"} 1
+# HELP pve_node_memory_free_bytes Free memory in bytes
+# TYPE pve_node_memory_free_bytes gauge
+pve_node_memory_free_bytes{node="pve1"} 3.4359738368e+10
+# HELP pve_node_memory_total_bytes Total memory in bytes
+# TYPE pve_node_memory_total_bytes gauge
+pve_node_memory_total_bytes{node="pve1"} 6.8719476736e+10
+# HELP pve_node_memory_used_bytes Used memory in bytes
+# TYPE pve_node_memory_used_bytes gauge
+pve_node_memory_used_bytes{node="pve1"} 3.4359738368e+10
+# HELP pve_node_rootfs_free_bytes Node root filesystem free in bytes
+# TYPE pve_node_rootfs_free_bytes gauge
+pve_node_rootfs_free_bytes{node="pve1"} 4.294967296e+11
+# HELP pve_node_rootfs_total_bytes Node root filesystem total size in bytes
+# TYPE pve_node_rootfs_total_bytes gauge
+pve_node_rootfs_total_bytes{node="pve1"} 5.36870912e+11
+# HELP pve_node_rootfs_used_bytes Node root filesystem used in bytes
+# TYPE pve_node_rootfs_used_bytes gauge
+pve_node_rootfs_used_bytes{node="pve1"} 1.073741824e+11
+# HELP pve_node_swap_free_bytes Free swap in bytes
+# TYPE pve_node_swap_free_bytes gauge
+pve_node_swap_free_bytes{node="pve1"} 7.516192768e+09
+# HELP pve_node_swap_total_bytes Total swap in bytes
+# TYPE pve_node_swap_total_bytes gauge
+pve_node_swap_total_bytes{node="pve1"} 8.589934592e+09
+# HELP pve_node_swap_used_bytes Used swap in bytes
+# TYPE pve_node_swap_used_bytes gauge
+pve_node_swap_used_bytes{node="pve1"} 1.073741824e+09
+# HELP pve_node_up Node is up and reachable
+# TYPE pve_node_up gauge
+pve_node_up{node="pve1"} 1
+# HELP pve_node_uptime_seconds Node uptime in seconds
+# TYPE pve_node_uptime_seconds gauge
+pve_node_uptime_seconds{node="pve1"} 1.234567e+06
+# HELP pve_node_vm_count Number of QEMU VMs
+# TYPE pve_node_vm_count gauge
+pve_node_vm_count{node="pve1"} 2
+# HELP pve_replication_duration_seconds Duration of last replication in seconds
+# TYPE pve_replication_duration_seconds gauge
+pve_replication_duration_seconds{guest="100",job="100-0"} 45.5
+# HELP pve_replication_last_sync_timestamp Unix timestamp of last successful replication
+# TYPE pve_replication_last_sync_timestamp gauge
+pve_replication_last_sync_timestamp{guest="100",job="100-0"} 1.71e+09
+# HELP pve_replication_status Replication status (1=OK, 0=error)
+# TYPE pve_replication_status gauge
+pve_replication_status{guest="100",job="100-0"} 1
+# HELP pve_storage_active Storage is active (1=active, 0=inactive)
+# TYPE pve_storage_active gauge
+pve_storage_active{node="pve1",storage="local",type="dir"} 1
+pve_storage_active{node="pve1",storage="local-lvm",type="lvmthin"} 1
+# HELP pve_storage_available_bytes Available storage in bytes
+# TYPE pve_storage_available_bytes gauge
+pve_storage_available_bytes{node="pve1",storage="local",type="dir"} 4.294967296e+11
+pve_storage_available_bytes{node="pve1",storage="local-lvm",type="lvmthin"} 5.49755813888e+11
+# HELP pve_storage_enabled Storage is enabled (1=enabled, 0=disabled)
+# TYPE pve_storage_enabled gauge
+pve_storage_enabled{node="pve1",storage="local",type="dir"} 1
+pve_storage_enabled{node="pve1",storage="local-lvm",type="lvmthin"} 1
+# HELP pve_storage_shared Storage is shared (1=shared, 0=local)
+# TYPE pve_storage_shared gauge
+pve_storage_shared{node="pve1",storage="local",type="dir"} 0
+pve_storage_shared{node="pve1",storage="local-lvm",type="lvmthin"} 0
+# HELP pve_storage_total_bytes Total storage size in bytes
+# TYPE pve_storage_total_bytes gauge
+pve_storage_total_bytes{node="pve1",storage="local",type="dir"} 5.36870912e+11
+pve_storage_total_bytes{node="pve1",storage="local-lvm",type="lvmthin"} 1.099511627776e+12
+# HELP pve_storage_used_bytes Used storage in bytes
+# TYPE pve_storage_used_bytes gauge
+pve_storage_used_bytes{node="pve1",storage="local",type="dir"} 1.073741824e+11
+pve_storage_used_bytes{node="pve1",storage="local-lvm",type="lvmthin"} 5.49755813888e+11
+# HELP pve_storage_used_fraction Storage used fraction (0.0-1.0)
+# TYPE pve_storage_used_fraction gauge
+pve_storage_used_fraction{node="pve1",storage="local",type="dir"} 0.2
+pve_storage_used_fraction{node="pve1",storage="local-lvm",type="lvmthin"} 0.5
+# HELP pve_vm_balloon_actual_bytes VM balloon actual memory in bytes
+# TYPE pve_vm_balloon_actual_bytes gauge
+pve_vm_balloon_actual_bytes{name="web-server",node="pve1",vmid="100"} 4.294967296e+09
+# HELP pve_vm_balloon_bytes VM balloon target in bytes
+# TYPE pve_vm_balloon_bytes gauge
+pve_vm_balloon_bytes{name="web-server",node="pve1",vmid="100"} 4.294967296e+09
+# HELP pve_vm_balloon_major_page_faults_total VM major page faults
+# TYPE pve_vm_balloon_major_page_faults_total counter
+pve_vm_balloon_major_page_faults_total{name="web-server",node="pve1",vmid="100"} 100
+# HELP pve_vm_balloon_max_bytes VM balloon maximum memory in bytes
+# TYPE pve_vm_balloon_max_bytes gauge
+pve_vm_balloon_max_bytes{name="web-server",node="pve1",vmid="100"} 4.294967296e+09
+# HELP pve_vm_balloon_mem_swapped_in_bytes VM memory swapped in
+# TYPE pve_vm_balloon_mem_swapped_in_bytes gauge
+pve_vm_balloon_mem_swapped_in_bytes{name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_balloon_mem_swapped_out_bytes VM memory swapped out
+# TYPE pve_vm_balloon_mem_swapped_out_bytes gauge
+pve_vm_balloon_mem_swapped_out_bytes{name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_balloon_minor_page_faults_total VM minor page faults
+# TYPE pve_vm_balloon_minor_page_faults_total counter
+pve_vm_balloon_minor_page_faults_total{name="web-server",node="pve1",vmid="100"} 50000
+# HELP pve_vm_balloon_total_bytes VM balloon total guest memory in bytes
+# TYPE pve_vm_balloon_total_bytes gauge
+pve_vm_balloon_total_bytes{name="web-server",node="pve1",vmid="100"} 4.294967296e+09
+# HELP pve_vm_block_failed_read_ops_total VM block device failed read operations
+# TYPE pve_vm_block_failed_read_ops_total counter
+pve_vm_block_failed_read_ops_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_block_failed_write_ops_total VM block device failed write operations
+# TYPE pve_vm_block_failed_write_ops_total counter
+pve_vm_block_failed_write_ops_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_block_flush_ops_total VM block device flush operations
+# TYPE pve_vm_block_flush_ops_total counter
+pve_vm_block_flush_ops_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 10000
+# HELP pve_vm_block_read_bytes_total VM block device read in bytes
+# TYPE pve_vm_block_read_bytes_total counter
+pve_vm_block_read_bytes_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 1.073741824e+10
+# HELP pve_vm_block_read_ops_total VM block device read operations
+# TYPE pve_vm_block_read_ops_total counter
+pve_vm_block_read_ops_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 500000
+# HELP pve_vm_block_write_bytes_total VM block device write in bytes
+# TYPE pve_vm_block_write_bytes_total counter
+pve_vm_block_write_bytes_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 5.36870912e+09
+# HELP pve_vm_block_write_ops_total VM block device write operations
+# TYPE pve_vm_block_write_ops_total counter
+pve_vm_block_write_ops_total{device="drive-scsi0",name="web-server",node="pve1",vmid="100"} 250000
+# HELP pve_vm_cpu_usage VM CPU usage
+# TYPE pve_vm_cpu_usage gauge
+pve_vm_cpu_usage{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_cpu_usage{name="web-server",node="pve1",vmid="100"} 0.25
+# HELP pve_vm_cpus Number of CPUs allocated to VM
+# TYPE pve_vm_cpus gauge
+pve_vm_cpus{name="db-server",node="pve1",vmid="101"} 2
+pve_vm_cpus{name="web-server",node="pve1",vmid="100"} 4
+# HELP pve_vm_disk_max_bytes VM maximum disk in bytes
+# TYPE pve_vm_disk_max_bytes gauge
+pve_vm_disk_max_bytes{name="db-server",node="pve1",vmid="101"} 1.073741824e+11
+pve_vm_disk_max_bytes{name="web-server",node="pve1",vmid="100"} 5.36870912e+10
+# HELP pve_vm_disk_read_bytes_total VM disk read in bytes
+# TYPE pve_vm_disk_read_bytes_total counter
+pve_vm_disk_read_bytes_total{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_disk_read_bytes_total{name="web-server",node="pve1",vmid="100"} 1.073741824e+10
+# HELP pve_vm_disk_write_bytes_total VM disk write in bytes
+# TYPE pve_vm_disk_write_bytes_total counter
+pve_vm_disk_write_bytes_total{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_disk_write_bytes_total{name="web-server",node="pve1",vmid="100"} 5.36870912e+09
+# HELP pve_vm_ha_managed VM is managed by HA (1=yes, 0=no)
+# TYPE pve_vm_ha_managed gauge
+pve_vm_ha_managed{name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_last_backup_timestamp Unix timestamp of last successful backup
+# TYPE pve_vm_last_backup_timestamp gauge
+pve_vm_last_backup_timestamp{name="web-server",node="pve1",vmid="100"} 1.71e+09
+# HELP pve_vm_memory_free_bytes VM free memory in bytes (from guest agent/balloon)
+# TYPE pve_vm_memory_free_bytes gauge
+pve_vm_memory_free_bytes{name="web-server",node="pve1",vmid="100"} 2.147483648e+09
+# HELP pve_vm_memory_host_bytes VM host memory allocation in bytes
+# TYPE pve_vm_memory_host_bytes gauge
+pve_vm_memory_host_bytes{name="web-server",node="pve1",vmid="100"} 4.4e+09
+# HELP pve_vm_memory_max_bytes VM maximum memory in bytes
+# TYPE pve_vm_memory_max_bytes gauge
+pve_vm_memory_max_bytes{name="db-server",node="pve1",vmid="101"} 8.589934592e+09
+pve_vm_memory_max_bytes{name="web-server",node="pve1",vmid="100"} 4.294967296e+09
+# HELP pve_vm_memory_used_bytes VM memory usage in bytes
+# TYPE pve_vm_memory_used_bytes gauge
+pve_vm_memory_used_bytes{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_memory_used_bytes{name="web-server",node="pve1",vmid="100"} 2.147483648e+09
+# HELP pve_vm_network_in_bytes_total VM network input in bytes
+# TYPE pve_vm_network_in_bytes_total counter
+pve_vm_network_in_bytes_total{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_network_in_bytes_total{name="web-server",node="pve1",vmid="100"} 1.073741824e+09
+# HELP pve_vm_network_out_bytes_total VM network output in bytes
+# TYPE pve_vm_network_out_bytes_total counter
+pve_vm_network_out_bytes_total{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_network_out_bytes_total{name="web-server",node="pve1",vmid="100"} 5.36870912e+08
+# HELP pve_vm_nic_in_bytes_total VM NIC input in bytes
+# TYPE pve_vm_nic_in_bytes_total counter
+pve_vm_nic_in_bytes_total{interface="tap100i0",name="web-server",node="pve1",vmid="100"} 1.073741824e+09
+# HELP pve_vm_nic_out_bytes_total VM NIC output in bytes
+# TYPE pve_vm_nic_out_bytes_total counter
+pve_vm_nic_out_bytes_total{interface="tap100i0",name="web-server",node="pve1",vmid="100"} 5.36870912e+08
+# HELP pve_vm_pid VM process ID
+# TYPE pve_vm_pid gauge
+pve_vm_pid{name="web-server",node="pve1",vmid="100"} 12345
+# HELP pve_vm_pressure_cpu_full VM CPU pressure full ratio
+# TYPE pve_vm_pressure_cpu_full gauge
+pve_vm_pressure_cpu_full{name="web-server",node="pve1",vmid="100"} 0.01
+# HELP pve_vm_pressure_cpu_some VM CPU pressure some ratio
+# TYPE pve_vm_pressure_cpu_some gauge
+pve_vm_pressure_cpu_some{name="web-server",node="pve1",vmid="100"} 0.05
+# HELP pve_vm_pressure_io_full VM I/O pressure full ratio
+# TYPE pve_vm_pressure_io_full gauge
+pve_vm_pressure_io_full{name="web-server",node="pve1",vmid="100"} 0.001
+# HELP pve_vm_pressure_io_some VM I/O pressure some ratio
+# TYPE pve_vm_pressure_io_some gauge
+pve_vm_pressure_io_some{name="web-server",node="pve1",vmid="100"} 0.01
+# HELP pve_vm_pressure_memory_full VM memory pressure full ratio
+# TYPE pve_vm_pressure_memory_full gauge
+pve_vm_pressure_memory_full{name="web-server",node="pve1",vmid="100"} 0
+# HELP pve_vm_pressure_memory_some VM memory pressure some ratio
+# TYPE pve_vm_pressure_memory_some gauge
+pve_vm_pressure_memory_some{name="web-server",node="pve1",vmid="100"} 0.02
+# HELP pve_vm_status VM status (1=running, 0=stopped)
+# TYPE pve_vm_status gauge
+pve_vm_status{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_status{name="web-server",node="pve1",vmid="100"} 1
+# HELP pve_vm_uptime_seconds VM uptime in seconds
+# TYPE pve_vm_uptime_seconds gauge
+pve_vm_uptime_seconds{name="db-server",node="pve1",vmid="101"} 0
+pve_vm_uptime_seconds{name="web-server",node="pve1",vmid="100"} 86400
+# HELP pve_zfs_pool_alloc_bytes ZFS pool allocated size in bytes
+# TYPE pve_zfs_pool_alloc_bytes gauge
+pve_zfs_pool_alloc_bytes{node="pve1",pool="rpool"} 5.49755813888e+11
+# HELP pve_zfs_pool_frag_percent ZFS pool fragmentation percentage
+# TYPE pve_zfs_pool_frag_percent gauge
+pve_zfs_pool_frag_percent{node="pve1",pool="rpool"} 15
+# HELP pve_zfs_pool_free_bytes ZFS pool free size in bytes
+# TYPE pve_zfs_pool_free_bytes gauge
+pve_zfs_pool_free_bytes{node="pve1",pool="rpool"} 5.49755813888e+11
+# HELP pve_zfs_pool_health_status ZFS pool health status (1=ONLINE, 0=Other)
+# TYPE pve_zfs_pool_health_status gauge
+pve_zfs_pool_health_status{node="pve1",pool="rpool"} 1
+# HELP pve_zfs_pool_size_bytes ZFS pool total size in bytes
+# TYPE pve_zfs_pool_size_bytes gauge
+pve_zfs_pool_size_bytes{node="pve1",pool="rpool"} 1.099511627776e+12

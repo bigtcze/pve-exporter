@@ -2,6 +2,7 @@ package collector
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -12,7 +13,7 @@ import (
 
 	"github.com/bigtcze/pve-exporter/config"
 	"github.com/prometheus/client_golang/prometheus"
-	dto "github.com/prometheus/client_model/go"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 // newLocalCollector builds a collector without any Proxmox connection, for
@@ -38,88 +39,6 @@ func writeTestFile(t *testing.T, name, content string) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-// metricSeries is one emitted series reduced to what tests assert on.
-type metricSeries struct {
-	name   string
-	typ    dto.MetricType
-	labels map[string]string
-	value  float64
-}
-
-func readSeries(t *testing.T, metrics []prometheus.Metric) []metricSeries {
-	t.Helper()
-	out := make([]metricSeries, 0, len(metrics))
-	for _, m := range metrics {
-		var pb dto.Metric
-		if err := m.Write(&pb); err != nil {
-			t.Fatalf("write metric: %v", err)
-		}
-		desc := m.Desc().String()
-		name := between(desc, `fqName: "`, `"`)
-		s := metricSeries{name: name, labels: map[string]string{}}
-		for _, l := range pb.Label {
-			s.labels[l.GetName()] = l.GetValue()
-		}
-		switch {
-		case pb.Gauge != nil:
-			s.typ, s.value = dto.MetricType_GAUGE, pb.Gauge.GetValue()
-		case pb.Counter != nil:
-			s.typ, s.value = dto.MetricType_COUNTER, pb.Counter.GetValue()
-		}
-		out = append(out, s)
-	}
-	return out
-}
-
-func between(s, start, end string) string {
-	i := strings.Index(s, start)
-	if i < 0 {
-		return ""
-	}
-	s = s[i+len(start):]
-	j := strings.Index(s, end)
-	if j < 0 {
-		return s
-	}
-	return s[:j]
-}
-
-// findSeries returns the single series matching name and all labels; it fails
-// the test when none or more than one matches.
-func findSeries(t *testing.T, series []metricSeries, name string, labels map[string]string) metricSeries {
-	t.Helper()
-	var matches []metricSeries
-	for _, s := range series {
-		if s.name != name {
-			continue
-		}
-		ok := true
-		for k, v := range labels {
-			if s.labels[k] != v {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			matches = append(matches, s)
-		}
-	}
-	if len(matches) != 1 {
-		t.Fatalf("%s %v: got %d matches, want 1", name, labels, len(matches))
-	}
-	return matches[0]
-}
-
-func countFamily(series []metricSeries, name string) int {
-	n := 0
-	for _, s := range series {
-		if s.name == name {
-			n++
-		}
-	}
-	return n
 }
 
 // ---- lm-sensors ----
@@ -163,43 +82,31 @@ func TestCollectSensorsMetricsFromFixture(t *testing.T) {
 	t.Cleanup(func() { sensorsCommand = orig })
 	sensorsCommand = func() ([]byte, error) { return []byte(sensorsFixture), nil }
 
-	c := newLocalCollector(t)
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectSensorsMetrics(ch) }))
-
 	host := getHostname()
-	cases := []struct {
-		name   string
-		labels map[string]string
-		value  float64
-		typ    dto.MetricType
-	}{
-		// Priority *_input wins over other readings in the same sensor group.
-		{"pve_sensor_temperature_celsius", map[string]string{"node": host, "chip": "coretemp-isa-0000", "adapter": "ISA adapter", "sensor": "Package id 0"}, 45.5, dto.MetricType_GAUGE},
-		{"pve_sensor_temperature_celsius", map[string]string{"node": host, "chip": "coretemp-isa-0000", "adapter": "ISA adapter", "sensor": "Core 0"}, 43.0, dto.MetricType_GAUGE},
-		{"pve_sensor_fan_rpm", map[string]string{"node": host, "chip": "nct6798-isa-0290", "adapter": "ISA adapter", "sensor": "fan1"}, 1200, dto.MetricType_GAUGE},
-		{"pve_sensor_voltage_volts", map[string]string{"node": host, "chip": "nct6798-isa-0290", "adapter": "ISA adapter", "sensor": "in0"}, 1.104, dto.MetricType_GAUGE},
-		// power_input has priority over power_average in the same group.
-		{"pve_sensor_power_watts", map[string]string{"node": host, "chip": "nct6798-isa-0290", "adapter": "ISA adapter", "sensor": "power1"}, 65, dto.MetricType_GAUGE},
-		// Only the fallback average exists: it is still exported.
-		{"pve_sensor_power_watts", map[string]string{"node": host, "chip": "amdgpu-pci-0300", "adapter": "PCI adapter", "sensor": "power1"}, 12.5, dto.MetricType_GAUGE},
-	}
-	for _, tc := range cases {
-		got := findSeries(t, series, tc.name, tc.labels)
-		if got.value != tc.value || got.typ != tc.typ {
-			t.Errorf("%s %v = %v (%v), want %v (%v)", tc.name, tc.labels, got.value, got.typ, tc.value, tc.typ)
-		}
-	}
+	// Priority *_input wins over other readings in the same sensor group: the
+	// temp1_max value 100 is not exported, and fan1_min is not exported.
+	// power1_input (65) wins over power1_average (60) in nct6798; amdgpu has only
+	// the fallback average, which is still exported. "broken-chip" is skipped.
+	want := fmt.Sprintf(`
+# HELP pve_sensor_fan_rpm Hardware sensor fan speed in RPM
+# TYPE pve_sensor_fan_rpm gauge
+pve_sensor_fan_rpm{adapter="ISA adapter",chip="nct6798-isa-0290",node=%[1]q,sensor="fan1"} 1200
+# HELP pve_sensor_power_watts Hardware sensor power consumption in Watts
+# TYPE pve_sensor_power_watts gauge
+pve_sensor_power_watts{adapter="PCI adapter",chip="amdgpu-pci-0300",node=%[1]q,sensor="power1"} 12.5
+pve_sensor_power_watts{adapter="ISA adapter",chip="nct6798-isa-0290",node=%[1]q,sensor="power1"} 65
+# HELP pve_sensor_temperature_celsius Hardware sensor temperature in Celsius
+# TYPE pve_sensor_temperature_celsius gauge
+pve_sensor_temperature_celsius{adapter="ISA adapter",chip="coretemp-isa-0000",node=%[1]q,sensor="Core 0"} 43
+pve_sensor_temperature_celsius{adapter="ISA adapter",chip="coretemp-isa-0000",node=%[1]q,sensor="Package id 0"} 45.5
+# HELP pve_sensor_voltage_volts Hardware sensor voltage in Volts
+# TYPE pve_sensor_voltage_volts gauge
+pve_sensor_voltage_volts{adapter="ISA adapter",chip="nct6798-isa-0290",node=%[1]q,sensor="in0"} 1.104
+`, host)
 
-	// Only one temperature per sensor group, no max/min leakage.
-	if n := countFamily(series, "pve_sensor_temperature_celsius"); n != 2 {
-		t.Errorf("temperature series = %d, want 2", n)
-	}
-	if n := countFamily(series, "pve_sensor_fan_rpm"); n != 1 {
-		t.Errorf("fan series = %d, want 1 (fan1_min must be ignored)", n)
-	}
-	// power1 in nct6798 must not emit the average as a second series.
-	if n := countFamily(series, "pve_sensor_power_watts"); n != 2 {
-		t.Errorf("power series = %d, want 2", n)
+	c := newLocalCollector(t)
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSensorsMetrics), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -325,47 +232,36 @@ func TestSmartMalformedJSONEmitsNothing(t *testing.T) {
 	}
 }
 
+// TestSmartFixtureMetricsAndOmission compares the exact exposition. The SATA disk
+// reports zero temperature and power-on hours and has no NVMe-only fields, so it
+// must produce only the health series: no fabricated zeros.
 func TestSmartFixtureMetricsAndOmission(t *testing.T) {
-	path := writeTestFile(t, "smart.json", smartFixture)
-	setSmartPaths(t, path, filepath.Join(t.TempDir(), "absent"))
+	setSmartPaths(t, writeTestFile(t, "smart.json", smartFixture), filepath.Join(t.TempDir(), "absent"))
 	c := newLocalCollector(t)
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectSmartMetrics(ch) }))
 
-	nvme := map[string]string{"node": "pve1", "device": "nvme0n1", "model": "Samsung SSD 980", "serial": "S64ANX0R123", "type": "nvme"}
-	sata := map[string]string{"node": "pve1", "device": "sda", "model": "WDC WD40EFRX", "serial": "WD-ABC", "type": "sata"}
-
-	checks := []struct {
-		name   string
-		labels map[string]string
-		value  float64
-		typ    dto.MetricType
-	}{
-		{"pve_disk_health_status", nvme, 1, dto.MetricType_GAUGE},
-		{"pve_disk_temperature_celsius", nvme, 41, dto.MetricType_GAUGE},
-		{"pve_disk_power_on_hours", nvme, 12345, dto.MetricType_GAUGE},
-		{"pve_disk_data_written_bytes", nvme, 2.5e12, dto.MetricType_COUNTER},
-		{"pve_disk_available_spare_percent", nvme, 100, dto.MetricType_GAUGE},
-		{"pve_disk_percentage_used", nvme, 3, dto.MetricType_GAUGE},
-		{"pve_disk_health_status", sata, 0, dto.MetricType_GAUGE},
-	}
-	for _, ck := range checks {
-		got := findSeries(t, series, ck.name, ck.labels)
-		if got.value != ck.value || got.typ != ck.typ {
-			t.Errorf("%s %v = %v (%v), want %v (%v)", ck.name, ck.labels, got.value, got.typ, ck.value, ck.typ)
-		}
-	}
-
-	// Omission rules: a SATA disk reporting zero temperature/hours, and no
-	// NVMe-only fields, must not produce series (no fabricated zeros).
-	for _, name := range []string{"pve_disk_temperature_celsius", "pve_disk_power_on_hours", "pve_disk_data_written_bytes", "pve_disk_available_spare_percent", "pve_disk_percentage_used"} {
-		for _, s := range series {
-			if s.name == name && s.labels["device"] == "sda" {
-				t.Errorf("%s emitted for sda, must be omitted", name)
-			}
-		}
-	}
-	if n := countFamily(series, "pve_disk_health_status"); n != 2 {
-		t.Errorf("health series = %d, want 2", n)
+	const want = `
+# HELP pve_disk_available_spare_percent NVMe available spare percentage
+# TYPE pve_disk_available_spare_percent gauge
+pve_disk_available_spare_percent{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 100
+# HELP pve_disk_data_written_bytes Total data written to disk in bytes (NVMe TBW)
+# TYPE pve_disk_data_written_bytes counter
+pve_disk_data_written_bytes{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 2.5e+12
+# HELP pve_disk_health_status Disk health status (1=healthy, 0=failing)
+# TYPE pve_disk_health_status gauge
+pve_disk_health_status{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 1
+pve_disk_health_status{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-ABC",type="sata"} 0
+# HELP pve_disk_percentage_used NVMe percentage of life used
+# TYPE pve_disk_percentage_used gauge
+pve_disk_percentage_used{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 3
+# HELP pve_disk_power_on_hours Disk power on hours
+# TYPE pve_disk_power_on_hours gauge
+pve_disk_power_on_hours{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 12345
+# HELP pve_disk_temperature_celsius Disk temperature in Celsius
+# TYPE pve_disk_temperature_celsius gauge
+pve_disk_temperature_celsius{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 41
+`
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSmartMetrics), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -386,63 +282,54 @@ const diskstatsMalformedFixture = `   8       0 sda 1000 0 2048 300 500 0 4096 7
    8      16 sdb 1 x 3 4 5 6 7 8 9 10 11 12 13 14
 `
 
+// TestDiskIOFromDiskstatsFixture compares the exact exposition of the diskstats
+// fixture. Partitions (sda1), loop and dm devices, and the short sdb line are
+// absent. The all-zero sdc whole disk still emits observed zeros.
 func TestDiskIOFromDiskstatsFixture(t *testing.T) {
 	setSmartPaths(t, filepath.Join(t.TempDir(), "absent.json"), writeProcDiskstats(t, diskstatsFixture))
 	c := newLocalCollector(t)
 	host := getHostname()
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) {
+
+	// sda: 2048 sectors read and 4096 written at 512 bytes; io time 900 ms -> 0.9 s.
+	// sdc: all-zero counters, emitted as observed zeros.
+	// sdd: 20-field line: 16 sectors read, 8 written, 6 ms io time -> 0.006 s.
+	// nvme0n1: 4096 sectors read.
+	want := fmt.Sprintf(`
+# HELP pve_disk_io_time_seconds_total Total time spent doing I/O operations
+# TYPE pve_disk_io_time_seconds_total counter
+pve_disk_io_time_seconds_total{device="sda",node=%[1]q} 0.9
+pve_disk_io_time_seconds_total{device="sdc",node=%[1]q} 0
+pve_disk_io_time_seconds_total{device="sdd",node=%[1]q} 0.006
+pve_disk_io_time_seconds_total{device="nvme0n1",node=%[1]q} 0.12
+# HELP pve_disk_read_bytes_total Total bytes read from disk
+# TYPE pve_disk_read_bytes_total counter
+pve_disk_read_bytes_total{device="sda",node=%[1]q} 1.048576e+06
+pve_disk_read_bytes_total{device="sdc",node=%[1]q} 0
+pve_disk_read_bytes_total{device="sdd",node=%[1]q} 8192
+pve_disk_read_bytes_total{device="nvme0n1",node=%[1]q} 2.097152e+06
+# HELP pve_disk_reads_completed_total Total read operations completed
+# TYPE pve_disk_reads_completed_total counter
+pve_disk_reads_completed_total{device="sda",node=%[1]q} 1000
+pve_disk_reads_completed_total{device="sdc",node=%[1]q} 0
+pve_disk_reads_completed_total{device="sdd",node=%[1]q} 5
+pve_disk_reads_completed_total{device="nvme0n1",node=%[1]q} 200
+# HELP pve_disk_write_bytes_total Total bytes written to disk
+# TYPE pve_disk_write_bytes_total counter
+pve_disk_write_bytes_total{device="sda",node=%[1]q} 2.097152e+06
+pve_disk_write_bytes_total{device="sdc",node=%[1]q} 0
+pve_disk_write_bytes_total{device="sdd",node=%[1]q} 4096
+pve_disk_write_bytes_total{device="nvme0n1",node=%[1]q} 4.194304e+06
+# HELP pve_disk_writes_completed_total Total write operations completed
+# TYPE pve_disk_writes_completed_total counter
+pve_disk_writes_completed_total{device="sda",node=%[1]q} 500
+pve_disk_writes_completed_total{device="sdc",node=%[1]q} 0
+pve_disk_writes_completed_total{device="sdd",node=%[1]q} 2
+pve_disk_writes_completed_total{device="nvme0n1",node=%[1]q} 100
+`, host)
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(func(ch chan<- prometheus.Metric) {
 		c.collectDiskIOMetrics(ch, host)
-	}))
-
-	sda := map[string]string{"node": host, "device": "sda"}
-	// 2048 sectors * 512 bytes; 4096 sectors written; io time 900 ms -> 0.9 s.
-	checks := []struct {
-		name  string
-		value float64
-	}{
-		{"pve_disk_read_bytes_total", 2048 * 512},
-		{"pve_disk_write_bytes_total", 4096 * 512},
-		{"pve_disk_reads_completed_total", 1000},
-		{"pve_disk_writes_completed_total", 500},
-		{"pve_disk_io_time_seconds_total", 0.9},
-	}
-	for _, ck := range checks {
-		got := findSeries(t, series, ck.name, sda)
-		if got.value != ck.value || got.typ != dto.MetricType_COUNTER {
-			t.Errorf("%s = %v (%v), want %v counter", ck.name, got.value, got.typ, ck.value)
-		}
-	}
-
-	// Whole disk with all-zero counters: observed zeros must be emitted.
-	sdc := map[string]string{"node": host, "device": "sdc"}
-	for _, name := range []string{"pve_disk_read_bytes_total", "pve_disk_write_bytes_total", "pve_disk_reads_completed_total", "pve_disk_writes_completed_total", "pve_disk_io_time_seconds_total"} {
-		got := findSeries(t, series, name, sdc)
-		if got.value != 0 || got.typ != dto.MetricType_COUNTER {
-			t.Errorf("%s sdc = %v (%v), want 0 counter", name, got.value, got.typ)
-		}
-	}
-
-	// 20-field (kernel 5.5+) line: 16 sectors read, 8 written, 6 ms io time.
-	sdd := map[string]string{"node": host, "device": "sdd"}
-	if got := findSeries(t, series, "pve_disk_read_bytes_total", sdd); got.value != 16*512 {
-		t.Errorf("sdd read bytes = %v, want %v", got.value, 16*512)
-	}
-	if got := findSeries(t, series, "pve_disk_write_bytes_total", sdd); got.value != 8*512 {
-		t.Errorf("sdd write bytes = %v, want %v", got.value, 8*512)
-	}
-	if got := findSeries(t, series, "pve_disk_io_time_seconds_total", sdd); got.value != 0.006 {
-		t.Errorf("sdd io time = %v, want 0.006", got.value)
-	}
-
-	// Partitions, loop/dm devices and short lines are omitted.
-	for _, s := range series {
-		if d := s.labels["device"]; d == "sda1" || d == "loop0" || d == "dm-0" || d == "sdb" {
-			t.Fatalf("unexpected device %q emitted as %s", d, s.name)
-		}
-	}
-	nvme := map[string]string{"node": host, "device": "nvme0n1"}
-	if got := findSeries(t, series, "pve_disk_read_bytes_total", nvme); got.value != 4096*512 {
-		t.Fatalf("nvme read bytes = %v", got.value)
+	}), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -467,12 +354,28 @@ func TestDiskIOMissingDiskstatsEmitsNothing(t *testing.T) {
 	}
 }
 
+// TestCollectDiskMetricsCombinesSources checks both families from the combined
+// disk collector: SMART health for nvme0n1 and sda, and diskstats for sda.
 func TestCollectDiskMetricsCombinesSources(t *testing.T) {
 	setSmartPaths(t, writeTestFile(t, "smart.json", smartFixture), writeProcDiskstats(t, diskstatsFixture))
 	c := newLocalCollector(t)
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectDiskMetrics(ch) }))
-	if countFamily(series, "pve_disk_health_status") == 0 || countFamily(series, "pve_disk_read_bytes_total") == 0 {
-		t.Fatal("collectDiskMetrics must emit both SMART and diskstats families")
+	host := getHostname()
+
+	want := fmt.Sprintf(`
+# HELP pve_disk_health_status Disk health status (1=healthy, 0=failing)
+# TYPE pve_disk_health_status gauge
+pve_disk_health_status{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 1
+pve_disk_health_status{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-ABC",type="sata"} 0
+# HELP pve_disk_read_bytes_total Total bytes read from disk
+# TYPE pve_disk_read_bytes_total counter
+pve_disk_read_bytes_total{device="sda",node=%[1]q} 1.048576e+06
+pve_disk_read_bytes_total{device="sdc",node=%[1]q} 0
+pve_disk_read_bytes_total{device="sdd",node=%[1]q} 8192
+pve_disk_read_bytes_total{device="nvme0n1",node=%[1]q} 2.097152e+06
+`, host)
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectDiskMetrics), strings.NewReader(want),
+		"pve_disk_health_status", "pve_disk_read_bytes_total"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -493,40 +396,51 @@ l2_hdr_size                     4    41943040
 memory_throttle_count           4    0
 `
 
+// TestZFSARCFromFixture compares the exact exposition of the arcstats fixture.
+// Unrecognised kstat rows (memory_throttle_count) are ignored. The hit ratio is
+// hits / (hits + misses) * 100 = 12000 / 15000 * 100 = 80.
 func TestZFSARCFromFixture(t *testing.T) {
 	overrideString(t, &arcStatsPath, writeTestFile(t, "arcstats", arcstatsFixture))
 	c := newLocalCollector(t)
 	host := getHostname()
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectZFSARCMetrics(ch) }))
 
-	node := map[string]string{"node": host}
-	checks := []struct {
-		name  string
-		value float64
-		typ   dto.MetricType
-	}{
-		{"pve_zfs_arc_size_bytes", 8589934592, dto.MetricType_GAUGE},
-		{"pve_zfs_arc_min_size_bytes", 1073741824, dto.MetricType_GAUGE},
-		{"pve_zfs_arc_max_size_bytes", 17179869184, dto.MetricType_GAUGE},
-		{"pve_zfs_arc_hits_total", 12000, dto.MetricType_COUNTER},
-		{"pve_zfs_arc_misses_total", 3000, dto.MetricType_COUNTER},
-		{"pve_zfs_arc_target_size_bytes", 9663676416, dto.MetricType_GAUGE},
-		{"pve_zfs_arc_l2_hits_total", 500, dto.MetricType_COUNTER},
-		{"pve_zfs_arc_l2_misses_total", 250, dto.MetricType_COUNTER},
-		{"pve_zfs_arc_l2_size_bytes", 2147483648, dto.MetricType_GAUGE},
-		{"pve_zfs_arc_l2_header_size_bytes", 41943040, dto.MetricType_GAUGE},
-		// hits / (hits + misses) * 100 = 12000 / 15000 * 100 = 80
-		{"pve_zfs_arc_hit_ratio_percent", 80, dto.MetricType_GAUGE},
-	}
-	for _, ck := range checks {
-		got := findSeries(t, series, ck.name, node)
-		if got.value != ck.value || got.typ != ck.typ {
-			t.Errorf("%s = %v (%v), want %v (%v)", ck.name, got.value, got.typ, ck.value, ck.typ)
-		}
-	}
-	// Unrecognised kstat rows are ignored.
-	if n := countFamily(series, "pve_zfs_arc_size_bytes"); n != 1 {
-		t.Errorf("arc size series = %d, want 1", n)
+	want := fmt.Sprintf(`
+# HELP pve_zfs_arc_min_size_bytes ZFS ARC minimum size in bytes
+# TYPE pve_zfs_arc_min_size_bytes gauge
+pve_zfs_arc_min_size_bytes{node=%[1]q} 1.073741824e+09
+# HELP pve_zfs_arc_hit_ratio_percent ZFS ARC hit ratio in percent (0-100)
+# TYPE pve_zfs_arc_hit_ratio_percent gauge
+pve_zfs_arc_hit_ratio_percent{node=%[1]q} 80
+# HELP pve_zfs_arc_hits_total ZFS ARC hits total
+# TYPE pve_zfs_arc_hits_total counter
+pve_zfs_arc_hits_total{node=%[1]q} 12000
+# HELP pve_zfs_arc_l2_header_size_bytes ZFS L2ARC header size in bytes
+# TYPE pve_zfs_arc_l2_header_size_bytes gauge
+pve_zfs_arc_l2_header_size_bytes{node=%[1]q} 4.194304e+07
+# HELP pve_zfs_arc_l2_hits_total ZFS L2ARC hits total
+# TYPE pve_zfs_arc_l2_hits_total counter
+pve_zfs_arc_l2_hits_total{node=%[1]q} 500
+# HELP pve_zfs_arc_l2_misses_total ZFS L2ARC misses total
+# TYPE pve_zfs_arc_l2_misses_total counter
+pve_zfs_arc_l2_misses_total{node=%[1]q} 250
+# HELP pve_zfs_arc_l2_size_bytes ZFS L2ARC size in bytes
+# TYPE pve_zfs_arc_l2_size_bytes gauge
+pve_zfs_arc_l2_size_bytes{node=%[1]q} 2.147483648e+09
+# HELP pve_zfs_arc_max_size_bytes ZFS ARC maximum size in bytes
+# TYPE pve_zfs_arc_max_size_bytes gauge
+pve_zfs_arc_max_size_bytes{node=%[1]q} 1.7179869184e+10
+# HELP pve_zfs_arc_misses_total ZFS ARC misses total
+# TYPE pve_zfs_arc_misses_total counter
+pve_zfs_arc_misses_total{node=%[1]q} 3000
+# HELP pve_zfs_arc_size_bytes ZFS ARC size in bytes
+# TYPE pve_zfs_arc_size_bytes gauge
+pve_zfs_arc_size_bytes{node=%[1]q} 8.589934592e+09
+# HELP pve_zfs_arc_target_size_bytes ZFS ARC target size (c) in bytes
+# TYPE pve_zfs_arc_target_size_bytes gauge
+pve_zfs_arc_target_size_bytes{node=%[1]q} 9.663676416e+09
+`, host)
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -539,11 +453,25 @@ func TestZFSARCMissingFileEmitsNothing(t *testing.T) {
 	}
 }
 
+// TestZFSARCNoAccessesOmitsHitRatio: with zero hits and misses the ratio is
+// undefined, so only the size series may be exported and no hit ratio appears.
 func TestZFSARCNoAccessesOmitsHitRatio(t *testing.T) {
 	overrideString(t, &arcStatsPath, writeTestFile(t, "arcstats", "hits 4 0\nmisses 4 0\nsize 4 1024\n"))
 	c := newLocalCollector(t)
-	series := readSeries(t, collectMetrics(func(ch chan<- prometheus.Metric) { c.collectZFSARCMetrics(ch) }))
-	if countFamily(series, "pve_zfs_arc_hit_ratio_percent") != 0 {
-		t.Fatal("hit ratio must be omitted when there were no accesses, not reported as 0")
+	host := getHostname()
+
+	want := fmt.Sprintf(`
+# HELP pve_zfs_arc_hits_total ZFS ARC hits total
+# TYPE pve_zfs_arc_hits_total counter
+pve_zfs_arc_hits_total{node=%[1]q} 0
+# HELP pve_zfs_arc_misses_total ZFS ARC misses total
+# TYPE pve_zfs_arc_misses_total counter
+pve_zfs_arc_misses_total{node=%[1]q} 0
+# HELP pve_zfs_arc_size_bytes ZFS ARC size in bytes
+# TYPE pve_zfs_arc_size_bytes gauge
+pve_zfs_arc_size_bytes{node=%[1]q} 1024
+`, host)
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectZFSARCMetrics), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
 	}
 }
