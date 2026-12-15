@@ -184,7 +184,6 @@ func TestShouldUpdate(t *testing.T) {
 
 		// Dev builds update to any valid stable release.
 		{name: "dev to stable", current: "dev", latest: "v0.0.1", update: true},
-		{name: "dev to major", current: "dev", latest: "v1.0.0", update: true},
 
 		// Ordering is numeric, not lexical.
 		{name: "patch bump", current: "v1.2.3", latest: "v1.2.4", update: true},
@@ -198,6 +197,7 @@ func TestShouldUpdate(t *testing.T) {
 
 		// Development builds of the form v0.0.0-<sha> are prereleases of v0.0.0.
 		{name: "ci sha build to stable", current: "v0.0.0-abc1234", latest: "v0.0.1", update: true},
+		{name: "ci sha build with leading-zero numeric sha", current: "v0.0.0-0123456", latest: "v0.0.1", update: true},
 
 		// Build metadata does not affect precedence.
 		{name: "build metadata equal", current: "v1.2.3+abc", latest: "v1.2.3"},

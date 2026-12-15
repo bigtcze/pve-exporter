@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -107,16 +108,22 @@ func isStableRelease(tag string) bool {
 	return semver.IsValid(tag) && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
 }
 
+// ciBuildVersion matches the non-tag CI build form "v0.0.0-<short sha>". The
+// SHA is not always a valid SemVer prerelease identifier (for example, an
+// all-digit SHA with a leading zero), so it is recognised explicitly.
+var ciBuildVersion = regexp.MustCompile(`^v0\.0\.0-[0-9a-f]{7,40}$`)
+
 // shouldUpdate reports whether candidate, the latest release tag, should replace
 // currentVersion. Candidates must be stable releases; anything else is an error
-// so that SelfUpdate stops before downloading. A "dev" build always updates. Other
-// current versions must be valid SemVer (release tags, "v0.0.0-<sha>" CI builds,
-// or build metadata); unrecognized values are an error rather than being coerced.
+// so that SelfUpdate stops before downloading. A "dev" build and a CI build
+// (ciBuildVersion) always update, since any stable release ranks above v0.0.0.
+// Other current versions must be valid SemVer (release tags or build metadata);
+// unrecognized values are an error rather than being coerced.
 func shouldUpdate(current, candidate string) (bool, error) {
 	if !isStableRelease(candidate) {
 		return false, fmt.Errorf("refusing update: latest release tag %q is not a stable vMAJOR.MINOR.PATCH version", candidate)
 	}
-	if current == "dev" {
+	if current == "dev" || ciBuildVersion.MatchString(current) {
 		return true, nil
 	}
 	if !semver.IsValid(current) {
