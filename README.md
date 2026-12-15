@@ -162,7 +162,7 @@ For the installation above on Linux amd64 or arm64:
 sudo /usr/local/bin/pve-exporter -selfupdate
 ```
 
-Self-update checks the latest GitHub release and requires a matching SHA256 entry in that release's `checksums.txt`. Missing checksums, failed downloads, or checksum mismatches abort the update.
+Self-update checks the latest GitHub release and requires a matching SHA256 entry in that release's `checksums.txt`. Missing checksums, failed downloads, or checksum mismatches abort the update. It only installs a newer stable `vMAJOR.MINOR.PATCH` release: malformed or prerelease tags are refused before anything is downloaded, equal or older releases are never installed, and `dev` builds update to any stable release.
 
 It replaces only the executable you invoke, resolving symlinks to their target. It needs permission to create and rename files in that executable's directory; root is used above because `/usr/local/bin` is root-owned, not because self-update universally requires root.
 

@@ -162,51 +162,62 @@ func TestCheckLatestVersion(t *testing.T) {
 	})
 }
 
-func TestParseVersion(t *testing.T) {
+func TestShouldUpdate(t *testing.T) {
 	tests := []struct {
-		in                  string
-		major, minor, patch int
+		name            string
+		current, latest string
+		update          bool
+		wantErr         bool
 	}{
-		{"v1.2.3", 1, 2, 3},
-		{"1.2.3", 1, 2, 3},
-		{"v10.0.1", 10, 0, 1},
-		{"v1.2", 1, 2, 0},
-		{"v3", 3, 0, 0},
-		{"dev", 0, 0, 0},
-		{"v1.x.3", 1, 0, 3},
-		{"", 0, 0, 0},
+		// Candidate policy: only stable vMAJOR.MINOR.PATCH tags are installable.
+		{name: "empty candidate", current: "v1.0.0", latest: "", wantErr: true},
+		{name: "malformed candidate", current: "v1.0.0", latest: "malformed", wantErr: true},
+		{name: "candidate without v", current: "v1.0.0", latest: "1.2.3", wantErr: true},
+		{name: "candidate two components", current: "v1.0.0", latest: "v1.2", wantErr: true},
+		{name: "candidate one component", current: "v1.0.0", latest: "v1", wantErr: true},
+		{name: "candidate leading zero major", current: "v1.0.0", latest: "v01.2.3", wantErr: true},
+		{name: "candidate leading zero minor", current: "v1.0.0", latest: "v1.02.3", wantErr: true},
+		{name: "candidate leading zero patch", current: "v1.0.0", latest: "v1.2.03", wantErr: true},
+		{name: "candidate prerelease", current: "v1.0.0", latest: "v1.3.0-rc.1", wantErr: true},
+		{name: "candidate build metadata", current: "v1.0.0", latest: "v1.3.0+build", wantErr: true},
+		{name: "dev candidate invalid", current: "dev", latest: "v1.3.0-rc.1", wantErr: true},
+
+		// Dev builds update to any valid stable release.
+		{name: "dev to stable", current: "dev", latest: "v0.0.1", update: true},
+		{name: "dev to major", current: "dev", latest: "v1.0.0", update: true},
+
+		// Ordering is numeric, not lexical.
+		{name: "patch bump", current: "v1.2.3", latest: "v1.2.4", update: true},
+		{name: "minor bump", current: "v1.2.3", latest: "v1.3.0", update: true},
+		{name: "major bump", current: "v1.2.3", latest: "v2.0.0", update: true},
+		{name: "numeric minor ordering", current: "v1.9.9", latest: "v1.10.0", update: true},
+		{name: "equal version", current: "v1.2.3", latest: "v1.2.3"},
+		{name: "downgrade patch", current: "v1.2.3", latest: "v1.2.2"},
+		{name: "numeric minor downgrade", current: "v1.10.0", latest: "v1.9.9"},
+		{name: "major downgrade", current: "v2.0.0", latest: "v1.99.99"},
+
+		// Development builds of the form v0.0.0-<sha> are prereleases of v0.0.0.
+		{name: "ci sha build to stable", current: "v0.0.0-abc1234", latest: "v0.0.1", update: true},
+
+		// Build metadata does not affect precedence.
+		{name: "build metadata equal", current: "v1.2.3+abc", latest: "v1.2.3"},
+		{name: "build metadata older", current: "v1.2.3+abc", latest: "v1.2.2"},
+
+		// Unrecognized current versions are never coerced.
+		{name: "empty current", current: "", latest: "v1.0.0", wantErr: true},
+		{name: "garbage current", current: "garbage", latest: "v1.0.0", wantErr: true},
+		{name: "current without v", current: "1.2.3", latest: "v1.2.4", wantErr: true},
 	}
 	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
-			ma, mi, pa := parseVersion(tt.in)
-			if ma != tt.major || mi != tt.minor || pa != tt.patch {
-				t.Fatalf("parseVersion(%q) = %d.%d.%d, want %d.%d.%d", tt.in, ma, mi, pa, tt.major, tt.minor, tt.patch)
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := shouldUpdate(tt.current, tt.latest)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("shouldUpdate(%q, %q) error = %v, wantErr %v", tt.current, tt.latest, err, tt.wantErr)
+			}
+			if got != tt.update {
+				t.Fatalf("shouldUpdate(%q, %q) = %v, want %v", tt.current, tt.latest, got, tt.update)
 			}
 		})
-	}
-}
-
-func TestCompareVersions(t *testing.T) {
-	tests := []struct {
-		current, latest string
-		newer           bool
-	}{
-		{"dev", "v0.0.1", true},
-		{"dev", "v1.0.0", true},
-		{"v1.2.3", "v1.2.4", true},
-		{"v1.2.3", "v1.3.0", true},
-		{"v1.2.3", "v2.0.0", true},
-		{"v1.2.3", "v1.2.3", false},
-		{"v1.2.3", "v1.2.2", false},
-		{"v1.10.0", "v1.9.9", false},
-		{"v2.0.0", "v1.99.99", false},
-		{"v1.2.3", "malformed", false},
-		{"v1.2.3", "", false},
-	}
-	for _, tt := range tests {
-		if got := compareVersions(tt.current, tt.latest); got != tt.newer {
-			t.Errorf("compareVersions(%q, %q) = %v, want %v", tt.current, tt.latest, got, tt.newer)
-		}
 	}
 }
 
@@ -680,6 +691,22 @@ func TestSelfUpdateNegativePaths(t *testing.T) {
 		}
 		if *restarts != 0 {
 			t.Fatal("restart on failure")
+		}
+		f.assertOriginalUntouched(t)
+	})
+
+	t.Run("disallowed release tag rejected before download", func(t *testing.T) {
+		payload := []byte("#!/bin/sh\necho ok\n")
+		f := newSelfUpdateFixture(t, "v2.0.0-rc.1", payload, fmt.Sprintf("%s  %s\n", sha256Hex(payload), getBinaryName()))
+		// If the updater reached the download step, it would fail with a
+		// different error because the binary endpoint is broken.
+		f.rs.binaryErr = http.StatusInternalServerError
+		restarts := withSeams(t, f.rs.srv.URL+"/release", f.exe)
+		if err := SelfUpdate("v1.0.0"); err == nil || !strings.Contains(err.Error(), "refusing update") {
+			t.Fatalf("err = %v, want refusing update", err)
+		}
+		if *restarts != 0 {
+			t.Fatal("restart on refused update")
 		}
 		f.assertOriginalUntouched(t)
 	})
