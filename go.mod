@@ -7,6 +7,7 @@ require (
 	github.com/prometheus/client_model v0.6.3
 	github.com/prometheus/common v0.74.0
 	go.yaml.in/yaml/v4 v4.0.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/time v0.16.0
 )
 

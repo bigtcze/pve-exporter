@@ -13,9 +13,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 const (
@@ -98,46 +101,35 @@ func getBinaryName() string {
 	return fmt.Sprintf("pve-exporter-%s-%s", runtime.GOOS, runtime.GOARCH)
 }
 
-// parseVersion parses a version string into major, minor, patch integers
-func parseVersion(version string) (major, minor, patch int) {
-	version = strings.TrimPrefix(version, "v")
-	parts := strings.Split(version, ".")
-	if len(parts) >= 1 {
-		if _, err := fmt.Sscanf(parts[0], "%d", &major); err != nil {
-			major = 0
-		}
-	}
-	if len(parts) >= 2 {
-		if _, err := fmt.Sscanf(parts[1], "%d", &minor); err != nil {
-			minor = 0
-		}
-	}
-	if len(parts) >= 3 {
-		if _, err := fmt.Sscanf(parts[2], "%d", &patch); err != nil {
-			patch = 0
-		}
-	}
-	return
+// isStableRelease reports whether tag is a stable vMAJOR.MINOR.PATCH release
+// tag in canonical form. semver.IsValid alone also accepts prereleases, build
+// metadata and short forms such as "v1.2", so those are rejected explicitly.
+func isStableRelease(tag string) bool {
+	return semver.IsValid(tag) && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
 }
 
-// compareVersions returns true if newVersion is newer than currentVersion
-// Versions are expected in format "v1.2.3"
-func compareVersions(currentVersion, newVersion string) bool {
-	// Dev version is always considered older
-	if currentVersion == "dev" {
-		return true
-	}
+// ciBuildVersion matches the non-tag CI build form "v0.0.0-<short sha>". The
+// SHA is not always a valid SemVer prerelease identifier (for example, an
+// all-digit SHA with a leading zero), so it is recognised explicitly.
+var ciBuildVersion = regexp.MustCompile(`^v0\.0\.0-[0-9a-f]{7,40}$`)
 
-	curMajor, curMinor, curPatch := parseVersion(currentVersion)
-	newMajor, newMinor, newPatch := parseVersion(newVersion)
-
-	if newMajor != curMajor {
-		return newMajor > curMajor
+// shouldUpdate reports whether candidate, the latest release tag, should replace
+// currentVersion. Candidates must be stable releases; anything else is an error
+// so that SelfUpdate stops before downloading. A "dev" build and a CI build
+// (ciBuildVersion) always update, since any stable release ranks above v0.0.0.
+// Other current versions must be valid SemVer (release tags or build metadata);
+// unrecognized values are an error rather than being coerced.
+func shouldUpdate(current, candidate string) (bool, error) {
+	if !isStableRelease(candidate) {
+		return false, fmt.Errorf("refusing update: latest release tag %q is not a stable vMAJOR.MINOR.PATCH version", candidate)
 	}
-	if newMinor != curMinor {
-		return newMinor > curMinor
+	if current == "dev" || ciBuildVersion.MatchString(current) {
+		return true, nil
 	}
-	return newPatch > curPatch
+	if !semver.IsValid(current) {
+		return false, fmt.Errorf("cannot compare current version %q with %q", current, candidate)
+	}
+	return semver.Compare(candidate, current) > 0, nil
 }
 
 // findAssetURL finds the download URL for the current platform
@@ -339,7 +331,11 @@ func SelfUpdate(currentVersion string) error {
 	fmt.Printf("Current version: %s\n", currentVersion)
 	fmt.Printf("Latest version:  %s\n", release.TagName)
 
-	if !compareVersions(currentVersion, release.TagName) {
+	update, err := shouldUpdate(currentVersion, release.TagName)
+	if err != nil {
+		return err
+	}
+	if !update {
 		fmt.Println("Already running the latest version!")
 		return nil
 	}
