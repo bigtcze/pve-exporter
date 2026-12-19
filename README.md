@@ -229,6 +229,8 @@ Releases built after the build-provenance change carry a GitHub artifact attesta
 gh attestation verify pve-exporter-linux-amd64 --repo bigtcze/pve-exporter
 ```
 
+When a release includes `release-provenance.intoto.jsonl`, download it alongside the binary and add `--bundle release-provenance.intoto.jsonl` to verify using the published Sigstore bundle instead of retrieving the attestation from GitHub.
+
 Release binaries are built by [`scripts/build-release.sh`](scripts/build-release.sh) with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, and a build date taken from the commit time. To rebuild a tag locally with the Go version from `go.mod`:
 
 ```bash
