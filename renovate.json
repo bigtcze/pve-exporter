@@ -11,6 +11,7 @@
   "branchConcurrentLimit": 5,
   "prConcurrentLimit": 5,
   "prHourlyLimit": 0,
+  "minimumReleaseAge": "3 days",
   "packageRules": [
     {
       "description": "Maintain indirect Go modules",
