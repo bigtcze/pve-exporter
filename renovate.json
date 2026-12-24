@@ -8,8 +8,9 @@
     "enabled": true
   },
   "automerge": false,
+  "branchConcurrentLimit": 5,
   "prConcurrentLimit": 5,
-  "prHourlyLimit": 2,
+  "prHourlyLimit": 0,
   "packageRules": [
     {
       "description": "Maintain indirect Go modules",
