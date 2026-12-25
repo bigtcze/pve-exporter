@@ -139,7 +139,7 @@ Repository files and commands behind the statuses:
 
 - Workflows: `.github/workflows/required.yml` (jobs `test`, `security`, `reproducible-build`, and the aggregate `required` check), `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`.
 - Local gates: `mise.toml` (`test`, `coverage`, `lint`, `security`, `build`, `repro`, `verify`), `scripts/check-coverage.sh`, `scripts/build-release.sh`, `scripts/check-reproducible.sh`.
-- Security documents: `SECURITY.md`, `docs/security/threat-model.md`.
+- Security documents: `.github/SECURITY.md`, `docs/security/threat-model.md`.
 - Governance: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `docs/ROADMAP.md`.
 - Dependencies: `go.mod`, `go.sum`, `renovate.json`.
 - Checks behind these statuses, all run by the CI workflow (then `ci.yml`, now `required.yml`) at the PR head ([CI run 45656646885](https://github.com/bigtcze/pve-exporter/actions/runs/45656646885)): gofmt check, race tests with the 80% statement-coverage gate (88.4% in CI), `golangci-lint run` (0 issues), gosec (0 open), `govulncheck ./...` (no vulnerabilities), `gitleaks git --redact .` (no leaks) and `scripts/check-reproducible.sh` (identical checksums). Earlier evidence links cite run 45650125770 at commit 5b5a0c9.
@@ -178,9 +178,9 @@ Repository files and commands behind the statuses:
 | `report_responses` | MUST | Partial | Issue #1 (external feature request) is closed with two comments. No published response-time commitment exists. | Owner: decide and document a response practice. |
 | `enhancement_responses` | SHOULD | Partial | Issue #1 received responses. ROADMAP.md says proposals are decided by the maintainer; no response-time commitment. | Owner: document response expectations for enhancements. |
 | `report_archive` | MUST | Met | GitHub Issues are publicly searchable and archived. | — |
-| `vulnerability_report_process` | MUST | Met | SECURITY.md 'Reporting a Vulnerability' gives the private advisory URL. | — |
+| `vulnerability_report_process` | MUST | Met | .github/SECURITY.md 'Reporting a Vulnerability' gives the private advisory URL. | — |
 | `vulnerability_report_private` | MUST | Met | Private vulnerability reporting enabled (`gh api repos/bigtcze/pve-exporter/private-vulnerability-reporting` -> enabled:true, 2026-11-25). | — |
-| `vulnerability_report_response` | MUST | Partial | SECURITY.md commits to acknowledgement within 14 days. No response record exists yet. | Owner: keep the 14-day commitment and record response times. |
+| `vulnerability_report_response` | MUST | Partial | .github/SECURITY.md commits to acknowledgement within 14 days. No response record exists yet. | Owner: keep the 14-day commitment and record response times. |
 | `build` | MUST | Met | `go build -v .` (mise run build); scripts/build-release.sh builds the release assets. | — |
 | `build_common_tools` | SUGGESTED | Met | Standard Go toolchain with mise, as documented in CONTRIBUTING.md. | — |
 | `build_floss_tools` | SHOULD | Met | Go, mise, golangci-lint, gosec, govulncheck and gitleaks are FLOSS (mise.toml). | — |
@@ -227,13 +227,13 @@ Repository files and commands behind the statuses:
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md 'Acceptable Contributions' and 'Testing Policy'. | — |
 | `dco` | SHOULD | Owner | DCO sign-off is documented as not currently required (CONTRIBUTING.md 'Developer Certificate of Origin'). This is an open maintainer decision. | Owner: decide whether to require DCO sign-off. |
 | `governance` | MUST | Met | GOVERNANCE.md: roles, decision making, review and merge, releases, continuity. | — |
-| `code_of_conduct` | MUST | Met | CODE_OF_CONDUCT.md (Contributor Covenant 2.1); enforcement via SECURITY.md private channel. | — |
+| `code_of_conduct` | MUST | Met | CODE_OF_CONDUCT.md (Contributor Covenant 2.1); enforcement via .github/SECURITY.md private channel. | — |
 | `roles_responsibilities` | MUST | Met | GOVERNANCE.md 'Roles' (single maintainer, contributors, Renovate). | — |
 | `access_continuity` | MUST | Unmet | No second maintainer and no documented access-recovery arrangement (GOVERNANCE.md 'Continuity'). | Owner: name a second maintainer or document recovery arrangements. |
 | `bus_factor` | SHOULD | Unmet | Single maintainer (GOVERNANCE.md); bus factor is 1. | Owner: add a second maintainer or a documented successor. |
 | `documentation_roadmap` | MUST | Met | docs/ROADMAP.md: maintenance mode, priorities, known limitations. | — |
 | `documentation_architecture` | MUST | Met | AGENTS.md and .agents/ARCHITECTURE.md (tracked in git) describe components and data flow. | — |
-| `documentation_security` | MUST | Met | SECURITY.md, docs/security/threat-model.md, README 'Security' section (added in this PR). | — |
+| `documentation_security` | MUST | Met | .github/SECURITY.md, docs/security/threat-model.md, README 'Security' section (added in this PR). | — |
 | `documentation_quick_start` | MUST | Met | docs/admin/install.md (systemd installation) is the quick-start path. | — |
 | `documentation_current` | MUST | Met | docs/admin/install.md, docs/admin/update.md and docs/development/release.md are updated in this PR; the build and install commands in them are the ones used by scripts/build-release.sh and the release workflow. | — |
 | `documentation_achievements` | MUST | Partial | Scorecard badge added to README; it renders only after scorecard.yml runs on main after merge. Best Practices badge not added (not registered). | Owner: add the Best Practices badge only after registration. |
@@ -242,8 +242,8 @@ Repository files and commands behind the statuses:
 | `sites_password_security` | MUST | N/A | The project operates no website with login or password handling; GitHub hosts it. | — |
 | `maintenance_or_update` | MUST | Met | Renovate keeps dependencies and Actions current (renovate.json); releases are cut from main by tag. | — |
 | `report_tracker` | MUST | Met | GitHub Issues is the defect tracker. | — |
-| `vulnerability_report_credit` | MUST | Met | SECURITY.md commits to credit reporters unless they decline. No past reports are verified. | — |
-| `vulnerability_response_process` | MUST | Met | SECURITY.md 'What to Expect' describes acknowledgement, triage, fix and coordinated disclosure. | — |
+| `vulnerability_report_credit` | MUST | Met | .github/SECURITY.md commits to credit reporters unless they decline. No past reports are verified. | — |
+| `vulnerability_response_process` | MUST | Met | .github/SECURITY.md 'What to Expect' describes acknowledgement, triage, fix and coordinated disclosure. | — |
 | `coding_standards` | MUST | Met | CONTRIBUTING.md 'Coding Standards' (gofmt, Effective Go, Go Code Review Comments). | — |
 | `coding_standards_enforced` | MUST | Met | required.yml test job runs `gofmt -l .` and fails on any unformatted file (step 'Check gofmt'); golangci-lint runs in the same job. Tools are pinned in mise.toml. | — |
 | `build_standard_variables` | MUST | N/A | Go build via `go build` and mise; no autotools-style build variables apply. Release build variables (CGO_ENABLED, GOOS, GOARCH, GOARM) are documented in scripts/build-release.sh. | — |
@@ -307,4 +307,4 @@ Repository files and commands behind the statuses:
 | `OSPS-QA-04.01` | MUST | N/A | Single repository; no multi-repository project list is required. | — |
 | `OSPS-QA-05.01` | MUST | Partial | Current tree has no executable artifacts (no 100755 files, no ELF MIME types in git ls-files). History still contains a 15.5 MB `pve-exporter` binary, added in 7200809 (2025-12-04) and removed in 92e96d1. | Owner (decision): whether to rewrite history. Rewriting history affects every clone and is not part of this PR. |
 | `OSPS-QA-05.02` | MUST | Partial | Current tree has no binary artifacts (MIME check of tracked files). The same historical binary as OSPS-QA-05.01 is in history. | Owner (decision): see OSPS-QA-05.01. |
-| `OSPS-VM-02.01` | MUST | Met | SECURITY.md provides the private advisory channel as the security contact. | — |
+| `OSPS-VM-02.01` | MUST | Met | .github/SECURITY.md provides the private advisory channel as the security contact. | — |

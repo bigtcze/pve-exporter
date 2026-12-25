@@ -6,7 +6,7 @@ pve-exporter has a single maintainer, [`@bigtcze`](https://github.com/bigtcze), 
 
 ## Roles
 
-- **Maintainer:** owns the repository and its settings; reviews and merges changes; decides scope; cuts and publishes releases; handles security reports under [SECURITY.md](SECURITY.md) and conduct reports under [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Maintainer:** owns the repository and its settings; reviews and merges changes; decides scope; cuts and publishes releases; handles security reports under [SECURITY.md](.github/SECURITY.md) and conduct reports under [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - **Contributors:** anyone who files an issue, opens a pull request or reports a vulnerability privately, following [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Renovate:** automated dependency update pull requests, merged only through the same review and CI process as other changes.
 
