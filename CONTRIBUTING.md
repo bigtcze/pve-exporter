@@ -12,7 +12,7 @@ Use [GitHub Issues](https://github.com/bigtcze/pve-exporter/issues). Before fili
 
 **Never post credentials, API tokens, passwords, hostnames you consider private, or dumps of real metrics.** Redact them first. A minimal, synthetic example is always preferred.
 
-Security problems must not be reported in issues. Follow [SECURITY.md](SECURITY.md).
+Security problems must not be reported in issues. Follow [SECURITY.md](.github/SECURITY.md).
 
 Discussions are not enabled for this repository; use Issues for questions as well.
 

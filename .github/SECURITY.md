@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release line receives security fixes. At the time of writing that is the **1.14.x** line (latest release `v1.14.4`). Older releases are not patched; upgrade to the latest release, using the steps in [docs/admin/update.md](docs/admin/update.md).
+Only the latest release line receives security fixes. Older releases are not patched; upgrade to the [latest release](https://github.com/bigtcze/pve-exporter/releases/latest), using the steps in [docs/admin/update.md](../docs/admin/update.md).
 
 ## Reporting a Vulnerability
 
@@ -40,13 +40,13 @@ Out of scope:
 - Proxmox VE itself, its API, and its authentication or permission model; report those to the Proxmox project.
 - The optional SMART helper script's privileges and cron setup as operated by the administrator, beyond the file format it writes.
 - Vulnerabilities in dependencies that are not reachable from this project; please report upstream, and tell us if this project's use makes them reachable.
-- Missing hardening of the plain-HTTP metrics endpoint when it is exposed without a trusted network, firewall or reverse proxy. This is documented behaviour; see the [threat model](docs/security/threat-model.md).
+- Missing hardening of the plain-HTTP metrics endpoint when it is exposed without a trusted network, firewall or reverse proxy. This is documented behaviour; see the [threat model](../docs/security/threat-model.md).
 
 ## Verifying Releases
 
-Release binaries are published with `checksums.txt`. Releases built after the attestation change include GitHub build provenance; see [Verifying Release Artifacts](docs/development/release.md) for the `gh attestation verify` command.
+Release binaries are published with `checksums.txt`. Releases built after the attestation change include GitHub build provenance; see [Verifying Release Artifacts](../docs/development/release.md) for the `gh attestation verify` command.
 
 ## Further Reading
 
-- [Threat model and assurance notes](docs/security/threat-model.md)
-- [OpenSSF readiness assessment](docs/security/openssf-readiness.md)
+- [Threat model and assurance notes](../docs/security/threat-model.md)
+- [OpenSSF readiness assessment](../docs/security/openssf-readiness.md)
