@@ -317,6 +317,44 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestConfigExampleMatchesDefaultsAndInstallGuide(t *testing.T) {
+	for _, key := range []string{"PVE_HOST", "PVE_USER", "PVE_PASSWORD", "PVE_TOKEN_ID", "PVE_TOKEN_SECRET", "PVE_INSECURE_SKIP_VERIFY", "LISTEN_ADDRESS", "METRICS_PATH"} {
+		t.Setenv(key, "")
+	}
+
+	cfg, err := LoadFromFile("../config.example.yml")
+	if err != nil {
+		t.Fatalf("LoadFromFile(config.example.yml) failed: %v", err)
+	}
+	if cfg.Proxmox.TokenID != "monitoring@pve!exporter" || cfg.Proxmox.TokenSecret == "" {
+		t.Errorf("expected active token auth, got token_id=%q", cfg.Proxmox.TokenID)
+	}
+	if cfg.Proxmox.Password != "" || cfg.Proxmox.User != "root@pam" {
+		t.Errorf("expected no active password and default user, got user=%q password set=%v", cfg.Proxmox.User, cfg.Proxmox.Password != "")
+	}
+	if !cfg.Proxmox.InsecureSkipVerify {
+		t.Error("expected insecure_skip_verify true, the application default")
+	}
+	if cfg.Proxmox.Timeout != 30*time.Second {
+		t.Errorf("expected timeout 30s, got %v", cfg.Proxmox.Timeout)
+	}
+	if cfg.Server.ListenAddress != ":9221" || cfg.Server.MetricsPath != "/metrics" {
+		t.Errorf("expected :9221 and /metrics, got %q and %q", cfg.Server.ListenAddress, cfg.Server.MetricsPath)
+	}
+
+	example, err := os.ReadFile("../config.example.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	install, err := os.ReadFile("../docs/admin/install.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(install), string(example)) {
+		t.Error("docs/admin/install.md does not contain config.example.yml verbatim; keep the install heredoc in sync")
+	}
+}
+
 func TestGetEnvBool(t *testing.T) {
 	_ = os.Setenv("TEST_BOOL_TRUE", "true")
 	_ = os.Setenv("TEST_BOOL_1", "1")

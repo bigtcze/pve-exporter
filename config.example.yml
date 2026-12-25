@@ -1,14 +1,17 @@
 proxmox:
   host: "proxmox.example.com"
   port: 8006
-  user: "root@pam"
-  
-  # Use either password or token authentication
-  password: "your-password"
-  # token_id: "user@realm!tokenid"
-  # token_secret: "your-token-secret"
-  
-  realm: "pam"
+
+  # Scoped monitoring token (recommended). See docs/admin/install.md, step 1.
+  token_id: "monitoring@pve!exporter"
+  token_secret: "your-token-secret"
+
+  # Password alternative: remove the two token lines above and use these instead.
+  # user: "monitoring@pve"
+  # password: "your-password"
+
+  # Verification is off by default. After installing the Proxmox CA, set this to false.
+  # See docs/admin/configuration.md#verified-proxmox-ca-setup.
   insecure_skip_verify: true
   timeout: 30s
 
