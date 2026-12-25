@@ -18,6 +18,6 @@ pve-exporter is an existing Go Prometheus exporter for Proxmox VE and local Linu
 
 Release mechanics: publication is pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI is green. `.github/workflows/release.yml` validates the tag and notes (`scripts/release-notes.sh`), checks that CI, then builds, attests and publishes the GitHub Release.
 
-Verify collector changes using deterministic simulated Proxmox API responses and local test fixtures, without a real PVE host, credentials or privileged hardware. Review all changes through PRs; don't suppress meaningful tests, weaken protected checks or claim unobserved success. The README documents actual user-facing metrics and installation.
+Verify collector changes using deterministic simulated Proxmox API responses and local test fixtures, without a real PVE host, credentials or privileged hardware. Review all changes through PRs; don't suppress meaningful tests, weaken protected checks or claim unobserved success. The metric inventory in `docs/reference/metrics.md` and the guides in `docs/admin/` document actual user-facing metrics and installation.
 
 Assignments, task permissions, and release cadence are managed outside the repository.

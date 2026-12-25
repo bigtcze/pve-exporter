@@ -1,6 +1,6 @@
 # Prometheus compatibility contract
 
-Metric names, HELP/TYPE metadata, label keys, units and semantics are public interfaces used by dashboards, alert rules and recording rules. Use the README's metric inventory and implementation as the baseline; never invent a competing, unverified catalog.
+Metric names, HELP/TYPE metadata, label keys, units and semantics are public interfaces used by dashboards, alert rules and recording rules. Use `docs/reference/metrics.md` and the implementation as the baseline; never invent a competing, unverified catalog.
 
 - Preserve existing `pve_*` metric families and label sets unless a specifically authorized compatibility change includes migration guidance.
 - Keep units (bytes, seconds, ratios, percentages), monotonic counters and gauges correct; a `_total` suffix alone does not prove a Prometheus Counter type.

@@ -24,7 +24,7 @@ Changes are expected to arrive through pull requests, with CI passing (`test`, `
 
 ## Releases
 
-The repository defines the technical quality gate for releases; it does not decide when a release happens, which version it uses, or whether it is approved. Those decisions are made outside the repository. A release is published by pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI check is green. The [release workflow](.github/workflows/release.yml) then refuses to publish unless the tag is a stable annotated tag on that commit, its message has real release notes, and a successful `required` run exists for that commit on `main`. It then builds, attests and publishes the GitHub release. Release artifacts are the binaries and `checksums.txt` listed in the README.
+The repository defines the technical quality gate for releases; it does not decide when a release happens, which version it uses, or whether it is approved. Those decisions are made outside the repository. A release is published by pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI check is green. The [release workflow](.github/workflows/release.yml) then refuses to publish unless the tag is a stable annotated tag on that commit, its message has real release notes, and a successful `required` run exists for that commit on `main`. It then builds, attests and publishes the GitHub release. Release artifacts are the binaries and `checksums.txt` listed in [docs/development/release.md](docs/development/release.md).
 
 ## Continuity
 

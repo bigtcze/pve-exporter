@@ -42,7 +42,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 
 ### 2. Proxmox ACL scope (least privilege)
 
-- The README recommends a dedicated user with the `PVEAuditor` role, and a token with privilege separation disabled to inherit user permissions (or explicit token ACLs when enabled).
+- The [installation guide](../admin/install.md) recommends a dedicated user with the `PVEAuditor` role, and a token with privilege separation disabled to inherit user permissions (or explicit token ACLs when enabled).
 - The exporter does not enforce ACLs. Permission failures and partial visibility show up as zero values or missing series, depending on the endpoint. `TestCompatibilityHAErrorZeros` asserts that HA resource counts are emitted as zero when cluster status is empty (`collector/compatibility_regression_test.go`). Failed or malformed API responses are logged and complete the scrape with `pve_exporter_up` at 0 (`TestMalformedNodesCompletesFailedScrapeOnce` and `TestInternalFailuresAreLogged` in `collector/phase2_test.go`).
 - **Residual risk:** an over-broad ACL grants the exporter more read access than needed. Operators choose the scope.
 
@@ -57,7 +57,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 ### 4. Unauthenticated plain-HTTP metrics endpoint
 
 - The HTTP server serves `/metrics`, `/health` and the root page without authentication and without TLS (`main.go`, `newServeMux`). It listens on `:9221` by default (`LISTEN_ADDRESS`).
-- Mitigations are operational: bind to a trusted interface, firewall the port to the Prometheus host, or front it with a reverse proxy that adds TLS and authentication. The README documents this.
+- Mitigations are operational: bind to a trusted interface, firewall the port to the Prometheus host, or front it with a reverse proxy that adds TLS and authentication. The [configuration guide](../admin/configuration.md#endpoint-exposure-tls-and-file-permissions) documents this.
 - Server timeouts are set (`ReadTimeout` 30 s, `WriteTimeout` 60 s, `IdleTimeout` 120 s in `main.go`). The root and health handlers return fixed content. Tests: `TestServeMuxEndpoints` (`serve_mux_test.go`) and `TestMetricsHandler…` in `main_test.go`.
 - **Residual risk:** metrics, including host names, node names, guest names and disk serials, are visible to anyone who can reach the port.
 
@@ -94,14 +94,14 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 - The download goes to a temporary file created in the **same directory** as the executable (`os.CreateTemp`), so the final step is a same-filesystem `os.Rename`. The new file is `chmod 0755` (gosec G302 is suppressed with this justification).
 - On checksum or validation failure, the temporary file is removed. The original executable is renamed to `.bak`, the new file is renamed into place, and the backup is removed on success. If the install step fails, the backup is restored (`replaceExecutable`).
 - Tests (`selfupdate_test.go`): `TestDownloadBinary` (temp file location, cleanup on non-200 and oversize), `TestReplaceExecutable` (success, restore on install failure, backup failure), `TestSelfUpdateFailurePaths` and `TestSelfUpdateNegativePaths` (the original executable is byte-identical and no temporary files remain after failures), `TestResolveExecutablePathFollowsSymlink` and `TestResolveExecutablePathMissingFile` (symlink resolution and error path), and `TestGetExecutablePathResolves` (absolute path of the running test binary).
-- **Residual risk:** there is no rollback copy after success; the `.bak` is deleted. Restoring an older release is a manual step documented in the README.
+- **Residual risk:** there is no rollback copy after success; the `.bak` is deleted. Restoring an older release is a manual step documented in [update.md](../admin/update.md).
 
 ### 10. Self-update integrity
 
 - The binary and `checksums.txt` are fetched from the same release, over HTTPS, from `api.github.com` and `github.com`. The updater verifies SHA-256 against `checksums.txt` before replacing the executable; a missing checksum entry or missing checksums file aborts the update (`SelfUpdate`, `verifyChecksum`, `downloadChecksums`).
 - Downloads are bounded: release JSON 1 MiB, `checksums.txt` 1 MiB, binary 256 MiB, with explicit errors when exceeded (`readLimited`, `maxReleaseJSONBytes`, `maxChecksumsBytes`, `maxBinaryBytes`). Tests: `TestCheckLatestVersion` (oversize), `TestDownloadChecksums` (oversize), `TestDownloadBinary` (oversize).
 - Before replacement, the new binary is run with `--version`, then `--help`. If both fail, a `file` output check is used as a fallback (`verifyBinary`). This is a basic sanity check, not an authenticity check.
-- **Residual risk:** the checksum and the binary come from the **same release channel**. A compromised GitHub release (or account) can publish a matching pair. The updater does not verify a signature. Mitigations available to operators: verify GitHub build provenance with `gh attestation verify` on releases built after this change, or compare with a reproduced build (see the README section [Verifying Release Artifacts](../../README.md#verifying-release-artifacts)). The updater itself does not perform attestation verification.
+- **Residual risk:** the checksum and the binary come from the **same release channel**. A compromised GitHub release (or account) can publish a matching pair. The updater does not verify a signature. Mitigations available to operators: verify GitHub build provenance with `gh attestation verify` on releases built after this change, or compare with a reproduced build (see [Verifying Release Artifacts](../development/release.md)). The updater itself does not perform attestation verification.
 - **Residual risk:** the ARMv7 asset-name mismatch (`pve-exporter-linux-arm` vs `pve-exporter-linux-armv7`) means ARMv7 self-update fails safely by not finding an asset; it is a documented limitation.
 
 ### 11. Release artifacts and build pipeline
@@ -129,4 +129,4 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 
 ## Compatibility
 
-This document changes no published behaviour. Security-relevant behaviour changes made under issue #11 are the bounded self-update downloads and the static release build; both are described in the README. Listing them in the release notes of the release that includes them is an owner action, not yet a repository guarantee.
+This document changes no published behaviour. Security-relevant behaviour changes made under issue #11 are the bounded self-update downloads and the static release build; both are described in [update.md](../admin/update.md) and [release.md](../development/release.md). Listing them in the release notes of the release that includes them is an owner action, not yet a repository guarantee.

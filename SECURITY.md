@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release line receives security fixes. At the time of writing that is the **1.14.x** line (latest release `v1.14.4`). Older releases are not patched; upgrade to the latest release, using the steps in the README's [Updating](README.md#updating) section.
+Only the latest release line receives security fixes. At the time of writing that is the **1.14.x** line (latest release `v1.14.4`). Older releases are not patched; upgrade to the latest release, using the steps in [docs/admin/update.md](docs/admin/update.md).
 
 ## Reporting a Vulnerability
 
@@ -44,7 +44,7 @@ Out of scope:
 
 ## Verifying Releases
 
-Release binaries are published with `checksums.txt`. Releases built after the attestation change include GitHub build provenance; see the README section [Verifying Release Artifacts](README.md#verifying-release-artifacts) for the `gh attestation verify` command.
+Release binaries are published with `checksums.txt`. Releases built after the attestation change include GitHub build provenance; see [Verifying Release Artifacts](docs/development/release.md) for the `gh attestation verify` command.
 
 ## Further Reading
 

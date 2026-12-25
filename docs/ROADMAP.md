@@ -11,7 +11,7 @@ pve-exporter is in **maintenance mode**. This page describes what the maintainer
 
 ## Known Limitations
 
-- **ARMv7 self-update.** `-selfupdate` looks for the asset `pve-exporter-linux-arm`, but the release publishes `pve-exporter-linux-armv7`. ARMv7 hosts must update manually, as documented in the README. This is a documented limitation, not yet fixed.
+- **ARMv7 self-update.** `-selfupdate` looks for the asset `pve-exporter-linux-arm`, but the release publishes `pve-exporter-linux-armv7`. ARMv7 hosts must update manually, as documented in [docs/admin/update.md](admin/update.md). This is a documented limitation, not yet fixed.
 
 ## Open Readiness Items
 
