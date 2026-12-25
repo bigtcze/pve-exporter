@@ -1,6 +1,6 @@
 # Documentation standards
 
-The existing README is the canonical user/operator guide and metric reference: Proxmox permissions and credentials, TLS/security caveats, YAML/environment configuration, metrics names and labels, optional hardware prerequisites, systemd installation, Prometheus/Grafana, update steps and known limitations.
+The README is the short entry point. Each obligation has one authoritative page, and other documents link to it rather than duplicating its instructions: Proxmox permissions and credentials in `docs/admin/install.md`; TLS/security caveats, YAML/environment configuration and endpoint exposure in `docs/admin/configuration.md`; metric names, labels and semantics in `docs/reference/metrics.md`; optional hardware prerequisites in `docs/admin/hardware.md`; systemd installation in `docs/admin/install.md`; Prometheus scrape configuration in `docs/admin/prometheus.md`; Grafana in `docs/admin/grafana.md`; update steps and the ARMv7 caveat in `docs/admin/update.md`; troubleshooting in `docs/admin/troubleshooting.md`; known limitations in `docs/ROADMAP.md` and the guide for each limitation; development, testing and release in `docs/development/`.
 
 Keep instructions consistent with shipped code and generated release assets. Update examples when behavior changes. Clearly distinguish local-host hardware data from API-reported cluster data; omitted metrics and partial API failures must not be described as valid observed zeros.
 

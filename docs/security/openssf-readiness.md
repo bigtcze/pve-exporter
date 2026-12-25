@@ -151,16 +151,16 @@ Repository files and commands behind the statuses:
 
 | ID | Level | Status | Evidence / N/A rationale | Owner action |
 |---|---|---|---|---|
-| `description_good` | MUST | Met | README.md opening section and Contents describe purpose and scope. | — |
+| `description_good` | MUST | Met | README.md opening section and guide index describe purpose and scope. | — |
 | `interact` | MUST | Met | GitHub Issues enabled; CONTRIBUTING.md 'Reporting Bugs and Requesting Features'. | — |
 | `contribution` | MUST | Met | CONTRIBUTING.md 'Pull Request Workflow'. | — |
 | `contribution_requirements` | SHOULD | Met | CONTRIBUTING.md 'Acceptable Contributions', 'Coding Standards', 'Testing Policy'. | — |
 | `floss_license` | MUST | Met | LICENSE (MIT, Copyright (c) 2025 bigtcze); README 'License' section. | — |
 | `floss_license_osi` | SUGGESTED | Met | MIT is OSI-approved. | — |
 | `license_location` | MUST | Met | LICENSE at repository root. | — |
-| `documentation_basics` | MUST | Met | README.md: installation, updating, configuration, metrics, development. | — |
-| `documentation_interface` | MUST | Met | README.md Configuration (YAML keys, environment variables, flags) and Metrics sections. | — |
-| `sites_https` | MUST | Met | Project channels are github.com over https. README localhost http:// examples refer to the local metrics endpoint, not a project channel. | — |
+| `documentation_basics` | MUST | Met | README.md entry point and the guides under docs/admin/, docs/reference/ and docs/development/: installation, updating, configuration, metrics, development. | — |
+| `documentation_interface` | MUST | Met | docs/admin/configuration.md (YAML keys, environment variables, flags) and docs/reference/metrics.md. | — |
+| `sites_https` | MUST | Met | Project channels are github.com over https. Localhost http:// examples in docs/admin/ refer to the local metrics endpoint, not a project channel. | — |
 | `discussion` | MUST | Met | GitHub Issues is the public discussion channel (CONTRIBUTING.md). Discussions are disabled; Issues satisfies the criterion. | — |
 | `english` | SHOULD | Met | Documentation and issue handling are in English. | — |
 | `maintained` | MUST | Met | Commits on main in 2026-11 (git log); Renovate active (renovate.json; dependency PRs #8, #9, #12, #13 merged 2026-11-25; dashboard issue #10). | — |
@@ -185,7 +185,7 @@ Repository files and commands behind the statuses:
 | `build_common_tools` | SUGGESTED | Met | Standard Go toolchain with mise, as documented in CONTRIBUTING.md. | — |
 | `build_floss_tools` | SHOULD | Met | Go, mise, golangci-lint, gosec, govulncheck and gitleaks are FLOSS (mise.toml). | — |
 | `test` | MUST | Met | `go test -race ./...` (mise run test); CI test job in .github/workflows/required.yml. | — |
-| `test_invocation` | SHOULD | Met | CONTRIBUTING.md 'Local Commands' documents mise run test and the coverage task. | — |
+| `test_invocation` | SHOULD | Met | docs/development/testing.md documents mise run test and the coverage task. | — |
 | `test_most` | SUGGESTED | Met | Statement coverage 88.4% in CI ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), test job, coverage gate 80%). | — |
 | `test_continuous_integration` | SUGGESTED | Met | required.yml test job runs on pull requests and pushes to main. | — |
 | `test_policy` | MUST | Met | CONTRIBUTING.md 'Testing Policy': new behaviour needs tests; bug fixes need regression tests. | — |
@@ -206,7 +206,7 @@ Repository files and commands behind the statuses:
 | `crypto_password_storage` | MUST | N/A | The project stores no user passwords. Operator-supplied Proxmox credentials come from the config file or environment (config/config.go). | — |
 | `crypto_random` | MUST | N/A | The project generates no random values or keys (no crypto/rand or math/rand in non-test code). | — |
 | `delivery_mitm` | MUST | Met | Release downloads and self-update use HTTPS to api.github.com and github.com (selfupdate.go). Project URLs use https. | — |
-| `delivery_unsigned` | MUST | Met | Checksums are fetched only over HTTPS from GitHub: the README install and manual-update steps use `https://github.com/bigtcze/pve-exporter/releases/download/...`, and self-update uses `https://api.github.com` and the `browser_download_url` of the release (selfupdate.go). No `http://` URL exists in non-test Go code. Checksums and binary share one channel, so this is transport integrity, not publisher authentication. Releases built after this PR also get GitHub build provenance (release.yml, actions/attest-build-provenance) for publisher authentication; v1.14.4 has no attestation. | Owner: verify the first attested release with `gh attestation verify`. |
+| `delivery_unsigned` | MUST | Met | Checksums are fetched only over HTTPS from GitHub: the install and manual-update steps in docs/admin/ use `https://github.com/bigtcze/pve-exporter/releases/download/...`, and self-update uses `https://api.github.com` and the `browser_download_url` of the release (selfupdate.go). No `http://` URL exists in non-test Go code. Checksums and binary share one channel, so this is transport integrity, not publisher authentication. Releases built after this PR also get GitHub build provenance (release.yml, actions/attest-build-provenance) for publisher authentication; v1.14.4 has no attestation. | Owner: verify the first attested release with `gh attestation verify`. |
 | `vulnerabilities_fixed_60_days` | MUST | Partial | govulncheck runs in CI and reports no known vulnerabilities ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770), security job). Time-to-fix for past advisories was not assessed. | Owner: track future advisories against the 60-day target. |
 | `vulnerabilities_critical_fixed` | SHOULD | Partial | No critical vulnerabilities found by govulncheck now; critical-fix history was not assessed. | — |
 | `no_leaked_credentials` | MUST | Met | gitleaks git --redact . runs in the CI security job and reports no leaks ([CI run 45650125770](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). config.yml is gitignored. | Owner: enable GitHub secret scanning and push protection (not verified as enabled). |
@@ -234,8 +234,8 @@ Repository files and commands behind the statuses:
 | `documentation_roadmap` | MUST | Met | docs/ROADMAP.md: maintenance mode, priorities, known limitations. | — |
 | `documentation_architecture` | MUST | Met | AGENTS.md and .agents/ARCHITECTURE.md (tracked in git) describe components and data flow. | — |
 | `documentation_security` | MUST | Met | SECURITY.md, docs/security/threat-model.md, README 'Security' section (added in this PR). | — |
-| `documentation_quick_start` | MUST | Met | README 'Systemd Installation' is the quick-start path. | — |
-| `documentation_current` | MUST | Met | README is updated in this PR; the build and install commands in it are the ones used by scripts/build-release.sh and the release workflow. | — |
+| `documentation_quick_start` | MUST | Met | docs/admin/install.md (systemd installation) is the quick-start path. | — |
+| `documentation_current` | MUST | Met | docs/admin/install.md, docs/admin/update.md and docs/development/release.md are updated in this PR; the build and install commands in them are the ones used by scripts/build-release.sh and the release workflow. | — |
 | `documentation_achievements` | MUST | Partial | Scorecard badge added to README; it renders only after scorecard.yml runs on main after merge. Best Practices badge not added (not registered). | Owner: add the Best Practices badge only after registration. |
 | `accessibility_best_practices` | SHOULD | N/A | The only user-facing UI is a minimal informational HTML page with text links; no accessibility assessment applies to this scope. | — |
 | `internationalization` | SHOULD | N/A | English-only; no translatable user interface. | — |
@@ -250,7 +250,7 @@ Repository files and commands behind the statuses:
 | `build_preserve_debug` | SHOULD | Partial | Release binaries are built with -s -w (symbols stripped) by design. Local `go build` keeps debug info. | Owner: decide whether release builds should keep debug info. |
 | `build_non_recursive` | MUST | Met | Makefile and mise tasks invoke go and scripts directly; none recurse into themselves. | — |
 | `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds from two clones and compares checksums; the required.yml reproducible-build job runs it ([CI run 45650125770, then ci.yml](https://github.com/bigtcze/pve-exporter/actions/runs/45650125770)). | — |
-| `installation_common` | MUST | Met | README 'Systemd Installation' with release binaries and a systemd unit. | — |
+| `installation_common` | MUST | Met | docs/admin/install.md (systemd installation) with release binaries and a systemd unit. | — |
 | `installation_standard_variables` | MUST | N/A | Single binary installed to a documented path (/usr/local/bin/pve-exporter); no configurable install prefix is provided. | — |
 | `installation_development_quick` | MUST | Met | CONTRIBUTING.md 'Local Commands': mise install and mise run verify. | — |
 | `external_dependencies` | MUST | Met | go.mod and go.sum list all dependencies; `go list -deps` shows 12 linked third-party modules (see Dependency licenses). | — |
@@ -266,15 +266,15 @@ Repository files and commands behind the statuses:
 | `implement_secure_design` | MUST | Met | docs/security/threat-model.md traces each mitigation to code and tests. | — |
 | `crypto_weaknesses` | MUST | Met | No weak algorithms configured or used by the project; TLS parameters use Go defaults. | — |
 | `crypto_algorithm_agility` | SHOULD | N/A | The project selects no algorithms; crypto/tls and crypto/sha256 defaults apply. | — |
-| `crypto_credential_agility` | MUST | Met | Credentials change via config file or environment (PVE_TOKEN_ID, PVE_TOKEN_SECRET, PVE_PASSWORD); a restart is required (README). | — |
+| `crypto_credential_agility` | MUST | Met | Credentials change via config file or environment (PVE_TOKEN_ID, PVE_TOKEN_SECRET, PVE_PASSWORD); a restart is required (docs/admin/configuration.md). | — |
 | `crypto_used_network` | SHOULD | Met | Network use is crypto/tls to the Proxmox API and HTTPS to GitHub for self-update. | — |
 | `crypto_tls12` | SHOULD | Met | The project does not set MinVersion (grep); Go's client default minimum is TLS 1.2. | — |
-| `crypto_certificate_verification` | MUST | Unmet | Criterion (official en.yml text): TLS certificate verification must be performed by default when using TLS, including on subresources. Default is `insecure_skip_verify: true` (config/config.go, PVE_INSECURE_SKIP_VERIFY), so the Proxmox API client does not verify certificates by default. Met only when an operator sets `insecure_skip_verify: false`. Compatibility trade-off, documented in README and threat-model.md. | Owner: decide on a compatibility-managed default change; out of scope for #11, and the product contract forbids a silent change. |
+| `crypto_certificate_verification` | MUST | Unmet | Criterion (official en.yml text): TLS certificate verification must be performed by default when using TLS, including on subresources. Default is `insecure_skip_verify: true` (config/config.go, PVE_INSECURE_SKIP_VERIFY), so the Proxmox API client does not verify certificates by default. Met only when an operator sets `insecure_skip_verify: false`. Compatibility trade-off, documented in docs/admin/configuration.md and threat-model.md. | Owner: decide on a compatibility-managed default change; out of scope for #11, and the product contract forbids a silent change. |
 | `crypto_verification_private` | MUST | Unmet | Criterion (official en.yml text): before sending HTTP headers with private information (such as secure cookies), TLS certificate verification must be performed. With the default `insecure_skip_verify: true`, the exporter sends `Authorization: PVEAPIToken=...` and password-login cookies/CSRF tokens (collector/api.go) without verification. Met only when an operator sets `insecure_skip_verify: false`. | Owner: same decision as crypto_certificate_verification (compatibility-managed default change, out of scope for #11). |
 | `signed_releases` | MUST | Partial | Releases from this PR carry GitHub build provenance (Sigstore-backed attestations) and checksums. No attested release exists yet; tags are not GPG-signed. | Owner: verify the first attested release with `gh attestation verify --repo bigtcze/pve-exporter`. |
 | `version_tags_signed` | SUGGESTED | Unmet | Release tags are annotated but not GPG-signed (verified via git cat-file: tag objects). | Owner (optional): enable tag signing. |
 | `input_validation` | MUST | Met | Config validation (config/config.go: token ID format, auth required); normalizeAPIHost and buildAPIURL reject invalid hosts and paths; apiPathf escapes segments (collector/api_path.go). | — |
-| `hardening` | SHOULD | Met | Release builds use CGO_ENABLED=0, -trimpath, -buildvcs=false; HTTP server timeouts (main.go); bounded responses and downloads; systemd example in README uses ProtectSystem=strict and a dedicated user. | — |
+| `hardening` | SHOULD | Met | Release builds use CGO_ENABLED=0, -trimpath, -buildvcs=false; HTTP server timeouts (main.go); bounded responses and downloads; systemd example in docs/admin/install.md uses ProtectSystem=strict and a dedicated user. | — |
 | `assurance_case` | MUST | Met | docs/security/threat-model.md is the assurance case, with trust boundaries, mitigations and residual risks. | — |
 | `static_analysis_common_vulnerabilities` | MUST | Met | gosec in CI covers common Go vulnerability classes; findings are triaged with #nosec justifications. | — |
 | `dynamic_analysis_unsafe` | MUST | N/A | No C/C++ code in the repository, cgo is disabled in release builds (CGO_ENABLED=0), and project packages do not import unsafe (some dependencies do). | — |
@@ -290,10 +290,10 @@ Repository files and commands behind the statuses:
 | `OSPS-BR-01.01` | MUST | Met | release.yml and required.yml use no untrusted event metadata in run: blocks; ${{ github.ref }} is passed through env. Verified by grep (no pull_request_target). | — |
 | `OSPS-BR-01.02` | MUST | N/A | Retired in ossf/security-baseline PR 443. No action required. | — |
 | `OSPS-BR-01.03` | MUST | Met | required.yml uses the pull_request trigger (not pull_request_target), with `permissions: contents: read` and persist-credentials false, so untrusted PR code has no privileged credentials. | — |
-| `OSPS-BR-03.01` | MUST | Met | Project channels are github.com (https). README localhost http:// examples are local endpoints, not project channels. | — |
+| `OSPS-BR-03.01` | MUST | Met | Project channels are github.com (https). Localhost http:// examples in docs/admin/ are local endpoints, not project channels. | — |
 | `OSPS-BR-03.02` | MUST | Met | Release assets and checksums are fetched over HTTPS (TLS-authenticated). Attestations cover releases built after this PR. | — |
 | `OSPS-BR-07.01` | MUST | Partial | gitleaks runs in CI and locally; GitHub secret scanning and push protection are disabled, so pushes are not blocked. | Owner: enable secret scanning and push protection. |
-| `OSPS-DO-01.01` | MUST | Met | README.md is the user guide for installation, configuration, metrics and updates. | — |
+| `OSPS-DO-01.01` | MUST | Met | The guides under docs/admin/ and docs/reference/metrics.md are the user guide for installation, configuration, metrics and updates. | — |
 | `OSPS-DO-02.01` | MUST | Met | CONTRIBUTING.md 'Reporting Bugs and Requesting Features' guides defect reporting. | — |
 | `OSPS-GV-02.01` | MUST | Met | GitHub Issues is the public discussion mechanism (CONTRIBUTING.md). Discussions are disabled. | — |
 | `OSPS-GV-03.01` | MUST | Met | CONTRIBUTING.md explains the contribution process. | — |
