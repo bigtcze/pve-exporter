@@ -35,18 +35,18 @@ Do not use `root@pam` or an administrator account for the exporter.
 
 ### ACL scope
 
-`PVEAuditor` gives read-only audit rights. ACLs propagate down the path tree by default, so the grant on `/` covers every node, guest, storage and the cluster. An ACL on a narrower path only covers that subtree and loses the rows below that need a higher path.
+`PVEAuditor` gives read-only audit rights. ACLs propagate down the path tree by default, so the grant on `/` covers every node, guest, storage and the cluster. A grant on a narrower path, such as `/nodes/pve1`, does not cover `/` or other nodes, so the metrics from those rows go missing. To restrict the exporter this way, grant the same paths to the user and the token.
 
 | Path | Privilege | Enables |
 |------|-----------|---------|
 | `/` | `Sys.Audit` | Cluster status and quorum (`pve_cluster_*`), HA resource counts (`pve_ha_resources_*`), ZFS pools (`pve_zfs_pool_*`) |
-| `/nodes/{node}` | `Sys.Audit` | Node status (`pve_node_*`, including load, CPU, memory, swap and rootfs), and backup timestamps from other users' `vzdump` tasks and logs |
-| `/vms/{vmid}` | `VM.Audit` | Guest lists and running guest status (`pve_vm_*`, `pve_lxc_*`), and replication jobs (`pve_replication_*`) |
+| `/nodes/{node}` | `Sys.Audit` | Node status from `/nodes/{node}/status`: load (`pve_node_load1`, `pve_node_load5`, `pve_node_load15`), IO wait, idle, CPU details, rootfs, swap and KSM. Also backup timestamps (`pve_vm_last_backup_timestamp`, `pve_lxc_last_backup_timestamp`) from other users' `vzdump` tasks and logs |
+| `/vms/{vmid}` | `VM.Audit` | Running guest status (`pve_vm_status`, `pve_lxc_status`, and the other guest metrics), guest counts (`pve_node_vm_count`, `pve_node_lxc_count`), and replication jobs (`pve_replication_*`). Guest lists include only guests you can audit |
 | `/storage/{storage}` | `Datastore.Audit` | Storage metrics (`pve_storage_*`) |
 
-Any valid login can read `/nodes` and the node certificate information (`pve_certificate_expiry_seconds`), so these rows do not show whether the ACLs work. `pve_exporter_up 1` only means that authentication and initial node discovery succeeded. Check the metrics in step 5 to confirm the rest.
+Any valid login can read `/nodes` and the node certificate information (`pve_certificate_expiry_seconds`), and `pve_node_up` needs no ACL. Those metrics do not show whether the ACLs work. `pve_exporter_up 1` only means that authentication and initial node discovery succeeded. Check the metrics in step 5 to confirm the rest.
 
-To restrict the exporter, grant `PVEAuditor` on narrower paths instead of `/`, and accept that the metrics from the rows above it go missing. Grant the same paths to the user and the token.
+Without `Sys.Audit` on `/nodes/{node}`, Proxmox still lists the node but omits its uptime, CPU and memory values. The exporter then emits `pve_node_uptime_seconds`, `pve_node_cpu_load`, `pve_node_cpus_total` and `pve_node_memory_*` as `0`. These zeros are not measurements.
 
 ## 2. Install the Binary and Service Account
 
@@ -126,7 +126,7 @@ Then edit the file to set your real values. Do not put the secret on the command
 sudoedit /etc/pve-exporter/config.yml
 ```
 
-Replace `proxmox.example.com` with the host name or IP address of a Proxmox node (it must match a name in the certificate, see [Verified Proxmox CA Setup](configuration.md#verified-proxmox-ca-setup)) and `your-token-secret` with the secret from step 1. The file is saved with the owner and mode set above, and `sudoedit` keeps them.
+Replace `proxmox.example.com` with the host name or IP address of a Proxmox node, and `your-token-secret` with the secret from step 1. While `insecure_skip_verify` is `true`, the host name is not checked against the certificate. After you enable verification, the host must match a name in the certificate; see [Verified Proxmox CA Setup](configuration.md#verified-proxmox-ca-setup). The file is saved with the owner and mode set above, and `sudoedit` keeps them.
 
 `insecure_skip_verify: true` is the default. The API traffic still uses HTTPS, but the certificate is not verified. Set it to `false` after you install the Proxmox CA, as described in [configuration.md](configuration.md#verified-proxmox-ca-setup).
 
@@ -211,10 +211,16 @@ Look for `pve_exporter_up 1` and `pve_exporter_build_info`. A bad configuration 
 curl -fsS http://localhost:9221/metrics | grep -E '^(pve_node_load1|pve_vm_status|pve_lxc_status|pve_storage_total_bytes)\{'
 ```
 
-- `pve_node_load1` needs `Sys.Audit` on `/nodes/{node}`. Without it, the node status metrics are missing.
+- `pve_node_load1` needs `Sys.Audit` on `/nodes/{node}`. Without it, the node status metrics are missing, and `pve_node_uptime_seconds`, `pve_node_cpu_load` and `pve_node_memory_*` read `0`. Those zeros mean "not visible", not a measured value.
 - `pve_vm_status` needs `VM.Audit` on the guest, and `pve_lxc_status` the same for containers. A host with no guests has no VM or LXC series, which is not a permission failure.
 - `pve_storage_total_bytes` needs `Datastore.Audit` on the storage. Without it, storage metrics are missing.
 
-If one of these is missing on a host that has the guest or storage, check the ACL table in step 1 and the journal for permission errors. See [Troubleshooting](troubleshooting.md).
+Proxmox filters guest, storage, replication and task lists by the token's rights. Without the right, the list is shorter or empty, and the journal logs no error. Only some endpoints return HTTP 403 and log an error: node status, cluster status, HA resources, ZFS pools and guest status. A missing guest or storage series therefore does not show in the journal. Check the rights directly on a Proxmox node, as root:
+
+```bash
+pveum user token permissions monitoring@pve exporter
+```
+
+If a guest or storage you expect is missing, compare it with the ACL table in step 1. If node status or ZFS metrics are missing, check the journal for 403 errors. See [Troubleshooting](troubleshooting.md).
 
 Next, add the Prometheus scrape job in [prometheus.md](prometheus.md).

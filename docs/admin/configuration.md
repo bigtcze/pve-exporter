@@ -30,9 +30,7 @@ Configure either a password or both token fields. The exporter uses the token on
 
 For `PVE_INSECURE_SKIP_VERIFY`, `true`, `1`, and `yes` enable the option. Any other value, including `TRUE` or `no`, disables it.
 
-### Confirmed Behaviour
-
-These results come from running the loader in `config/config.go` with the given inputs:
+### Edge Cases
 
 - **YAML overrides the environment.** A field present in the YAML file is not changed by an environment variable. For example, `insecure_skip_verify: true` in the file stays `true` even with `PVE_INSECURE_SKIP_VERIFY=false`.
 - **Empty environment variables count as unset.** `PVE_PASSWORD=` leaves the default in place.
@@ -42,7 +40,7 @@ These results come from running the loader in `config/config.go` with the given 
 - **An incomplete token pair falls back to the password.** With `token_id` set and no secret, validation passes and the exporter authenticates with the password. With no password either, startup fails.
 - **Unknown YAML keys are ignored.** A misspelled key does not stop the exporter, so a setting may silently do nothing. Check the spelling against the table.
 - **`timeout` needs a unit.** `timeout: 30s` is valid. `timeout: 45` fails with `failed to parse config file`. `timeout: 500ms` is accepted and reset to `30s`.
-- **`metrics_path` must be a usable path.** `metrics` (no leading `/`) fails validation with `must start with '/'`. An empty value passes validation but makes the HTTP mux panic at startup (`invalid pattern`). `/` and `/health` also panic, because they clash with the built-in root and health endpoints. These panics were reproduced by calling the same mux constructor that `main` uses; the service itself was not started. Use a path such as `/metrics` or `/prom`.
+- **`metrics_path` must be a usable path.** `metrics` (no leading `/`) stops the exporter with `must start with '/'`. An empty value, `/`, and `/health` stop it at startup with a panic, because the HTTP mux cannot register them: `/` and `/health` clash with the built-in root and health endpoints. Use a path such as `/metrics` or `/prom`.
 
 ## Systemd: Environment and Restarts
 
@@ -59,7 +57,7 @@ Enter:
 Environment=LISTEN_ADDRESS=127.0.0.1:9221
 ```
 
-A YAML field set in `/etc/pve-exporter/config.yml` still wins over an environment variable, as described above. Settings that are in the file need to be changed in the file.
+A YAML field set in `/etc/pve-exporter/config.yml` still wins over an environment variable, as described above. The installed `config.yml` sets `server.listen_address` and `server.metrics_path`, so the `LISTEN_ADDRESS` drop-in above has no effect until you remove that field from the file. To change the listen address, edit `listen_address` in `config.yml` with `sudoedit` and restart, and skip the drop-in.
 
 - After a YAML change, run `sudo systemctl restart pve-exporter`. The exporter does not reload its configuration.
 - After a unit or drop-in change, run `sudo systemctl daemon-reload`, then restart.
@@ -87,9 +85,10 @@ Use this procedure to verify the API certificate. It applies when pveproxy uses 
 1. **Copy the CA certificate** from a Proxmox node over a trusted channel. The service user cannot read `/etc/pve`, so copy the file even when the exporter runs on the node itself. Install it as `root:pve-exporter` with mode `0640`:
 
    ```bash
-   scp root@proxmox.example.com:/etc/pve/pve-root-ca.pem /tmp/pve-root-ca.pem
-   sudo install -o root -g pve-exporter -m 0640 /tmp/pve-root-ca.pem /etc/pve-exporter/pve-root-ca.pem
-   rm -f /tmp/pve-root-ca.pem
+   ca_tmp=$(mktemp)
+   scp root@proxmox.example.com:/etc/pve/pve-root-ca.pem "$ca_tmp"
+   sudo install -o root -g pve-exporter -m 0640 "$ca_tmp" /etc/pve-exporter/pve-root-ca.pem
+   rm -f "$ca_tmp"
    ```
 
    On the node itself, install directly from the source: `sudo install -o root -g pve-exporter -m 0640 /etc/pve/pve-root-ca.pem /etc/pve-exporter/pve-root-ca.pem`.
@@ -129,14 +128,14 @@ Use this procedure to verify the API certificate. It applies when pveproxy uses 
 
    `SSL_CERT_FILE` replaces the CA bundle file that Go reads for this service only. Go still reads the default certificate directories, so the service keeps trusting the system CAs. The variable does not restrict the service to the Proxmox CA.
 
-5. **Confirm.** Check that the API is reachable and that the warning is gone:
+5. **Confirm.** Check that the API is reachable, then search only the current run's journal for the disabled-verification warning:
 
    ```bash
    curl -fsS http://localhost:9221/metrics | grep '^pve_exporter_up'
-   sudo journalctl -u pve-exporter -n 50 --no-pager | grep -c 'TLS certificate verification is disabled'
+   sudo journalctl _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value pve-exporter)" --no-pager | grep 'TLS certificate verification is disabled'
    ```
 
-   Expect `pve_exporter_up 1`. The count of the disabled-verification warning should be `0` for the restart.
+   Expect `pve_exporter_up 1`. The second command should print nothing: no matching line is the expected result, because the warning is logged only when verification is disabled. The `InvocationID` filter limits the search to the current start, so the warning from before the restart does not count.
 
 If the Proxmox node uses a custom or ACME certificate from a public CA, you do not need the CA file or `SSL_CERT_FILE`. Set `insecure_skip_verify: false` and restart.
 
