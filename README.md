@@ -15,7 +15,8 @@ Prometheus exporter for Proxmox VE API metrics and local host hardware metrics, 
 |------|------|
 | Install the binary and systemd service | [docs/admin/install.md](docs/admin/install.md) |
 | Configure YAML, environment variables, endpoint exposure and TLS | [docs/admin/configuration.md](docs/admin/configuration.md) |
-| Update to a newer release | [docs/admin/update.md](docs/admin/update.md) |
+| Update, roll back or verify the running version | [docs/admin/update.md](docs/admin/update.md) |
+| Remove the service, configuration or hardware job | [docs/admin/install.md#removal](docs/admin/install.md#removal) |
 | Verify release artifacts | [docs/development/release.md](docs/development/release.md) |
 | Enable the optional sensors and SMART collectors | [docs/admin/hardware.md](docs/admin/hardware.md) |
 | Add the Prometheus scrape job | [docs/admin/prometheus.md](docs/admin/prometheus.md) |
@@ -31,7 +32,7 @@ Installation steps are in [docs/admin/install.md](docs/admin/install.md). Add th
 
 ## Updating
 
-Self-update and manual update steps are in [docs/admin/update.md](docs/admin/update.md). ARMv7 hosts must update manually.
+Self-update and manual update steps are in [docs/admin/update.md](docs/admin/update.md), which also covers saving a backup and rolling back. ARMv7 hosts must update manually.
 
 ## Verifying Release Artifacts
 

@@ -2,6 +2,55 @@
 
 To verify a release before installing it, see [Verifying Release Artifacts](../development/release.md).
 
+## Choose a Path
+
+| `uname -m` | Asset | Recommended path |
+|------------|-------|------------------|
+| `x86_64` | `pve-exporter-linux-amd64` | [Self-update](#self-update) |
+| `aarch64` | `pve-exporter-linux-arm64` | [Self-update](#self-update) |
+| `armv7l` | `pve-exporter-linux-armv7` | [Manual update](#manual-update) (required) |
+
+Use [Manual update](#manual-update) on amd64 or arm64 when self-update is unavailable, or when you want a specific release. Save a [backup](#before-updating) before any update, and run [Verify the Running Version](#verify-the-running-version) afterwards.
+
+## Before Updating
+
+Save a known-good binary and configuration first, so you can [roll back](#roll-back) without a download.
+
+Check that the running service uses the binary on disk. Compare the `version` label of `pve_exporter_build_info` with `-version`, as described in [Verify the Running Version](#verify-the-running-version). If they differ, restart the service first and confirm that it works. Only then save the backup, so the backup holds a version you know works.
+
+The following block copies the binary and `/etc/pve-exporter` into `/var/backups/pve-exporter/<version>`. The directory is `root`-only (mode `0700`), and the copies keep their owner, group and mode. The configuration copy contains the Proxmox token secret or password, so treat the backup as a secret. The block refuses to overwrite an existing backup, and it stops if the version cannot be read.
+
+```bash
+(
+  set -euo pipefail
+  version=$(/usr/local/bin/pve-exporter -version | sed -n 's/^pve-exporter version=\([^ ]*\) .*/\1/p')
+  if ! [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "cannot read a release version from pve-exporter -version: '$version'" >&2
+    exit 1
+  fi
+  root=/var/backups/pve-exporter
+  backup="$root/$version"
+  staging="$backup.partial"
+  if sudo test -e "$backup"; then
+    echo "backup $backup already exists; it was not changed" >&2
+    exit 1
+  fi
+  if sudo test -e "$staging"; then
+    echo "an unfinished backup exists at $staging; remove it with: sudo rm -rf $staging" >&2
+    exit 1
+  fi
+  sudo install -d -o root -g root -m 0700 "$root"
+  sudo mkdir -m 0700 "$staging"
+  sudo cp -a /usr/local/bin/pve-exporter "$staging/pve-exporter"
+  sudo cp -a /etc/pve-exporter "$staging/pve-exporter-config"
+  sudo cmp /usr/local/bin/pve-exporter "$staging/pve-exporter"
+  sudo mv "$staging" "$backup"
+  echo "saved $version to $backup"
+)
+```
+
+The backup is moved into place only after the copies succeed, so an interrupted run leaves a `.partial` directory and not a complete-looking backup.
+
 ## Self-Update
 
 For the installation in [install.md](install.md) on Linux amd64 or arm64:
@@ -10,25 +59,37 @@ For the installation in [install.md](install.md) on Linux amd64 or arm64:
 sudo /usr/local/bin/pve-exporter -selfupdate
 ```
 
-Self-update checks the latest GitHub release and requires a matching SHA256 entry in that release's `checksums.txt`. Missing checksums, failed downloads, or checksum mismatches abort the update. It only installs a newer stable `vMAJOR.MINOR.PATCH` release: malformed or prerelease tags are refused before anything is downloaded, equal or older releases are never installed, and `dev` builds update to any stable release.
+Self-update checks the latest GitHub release and requires a matching SHA256 entry in that release's `checksums.txt`. Missing checksums, failed downloads, or checksum mismatches abort the update. It only installs a newer stable `vMAJOR.MINOR.PATCH` release: malformed or prerelease tags are refused before anything is downloaded, equal or older releases are never installed, and `dev` builds update to any stable release. It cannot select a version or downgrade. Running it again after a rollback re-installs the latest release, which can be the release you just rolled back from.
 
 It replaces only the executable you invoke, resolving symlinks to their target. It needs permission to create and rename files in that executable's directory; root is used above because `/usr/local/bin` is root-owned, not because self-update universally requires root.
 
-After replacement, it makes a best-effort `systemctl restart pve-exporter` attempt. A restart failure prints a warning but does not undo the replacement. Other unit names or process supervisors need a manual restart. The temporary `.bak` file is removed after a successful replacement; no rollback backup is retained.
+The replacement renames the current binary to `<exec>.bak`, installs the new one, and then deletes the `.bak` file. The `.bak` file is restored only if the install rename itself fails. After a successful update, no copy of the previous binary remains; keep a [backup](#before-updating) if you may need to roll back.
 
-**ARMv7 requires manual updates.** Self-update looks for `pve-exporter-linux-arm`, but the release workflow publishes `pve-exporter-linux-armv7`.
+After replacement, self-update makes a best-effort `systemctl restart pve-exporter` attempt. A failed restart prints a warning, but it does not revert the binary, and the command still exits with status 0. Exit status 0 therefore does not prove that the service restarted or is running the new version. Other unit names or process supervisors need a manual restart. Always run [Verify the Running Version](#verify-the-running-version) afterwards.
+
+**ARMv7 requires manual updates.** Self-update looks for `pve-exporter-linux-arm`, but the release workflow publishes `pve-exporter-linux-armv7`. On ARMv7, when a newer release exists, self-update fails before downloading a binary. If the binary is already current, it reports that and exits without error.
 
 ## Manual Update
 
-Use this fallback for ARMv7 or when self-update is unavailable. Set `asset` to the matching name from the installation table in [install.md](install.md). This resolves one release for both downloads, verifies SHA256, then installs to a temporary sibling and renames it into place without overwriting the running executable's inode.
+Use this for ARMv7, when self-update is unavailable, or to install a specific release. The block selects the asset from `uname -m`, as [install.md](install.md) does. Set `release` to a published tag, such as `v1.16.0`, to install that release. Leave it empty to install the latest release. Either way, the binary and `checksums.txt` come from the same release.
+
+The block verifies SHA256 before installing. It installs to a temporary sibling and renames it into place, so the running executable's inode is not overwritten. A failed download or checksum leaves the installed binary unchanged.
 
 ```bash
 (
   set -euo pipefail
-  asset=pve-exporter-linux-amd64
+  release=
   repo=https://github.com/bigtcze/pve-exporter
-  release_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
-  release=${release_url##*/}
+  if [ -z "$release" ]; then
+    release_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
+    release=${release_url##*/}
+  fi
+  case "$(uname -m)" in
+    x86_64) asset=pve-exporter-linux-amd64 ;;
+    aarch64) asset=pve-exporter-linux-arm64 ;;
+    armv7l) asset=pve-exporter-linux-armv7 ;;
+    *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+  esac
   base="$repo/releases/download/$release"
   tmp=$(mktemp -d)
   staged=""
@@ -45,16 +106,64 @@ Use this fallback for ARMv7 or when self-update is unavailable. Set `asset` to t
 )
 ```
 
-To select a specific release instead of latest, replace the `release_url` and `release` assignments with `release=TAG`, using its published tag. Keep the binary and checksums on the same release.
+Then run [Verify the Running Version](#verify-the-running-version), and expect the release you installed.
+
+To verify the release's provenance, or to rebuild it locally, see [Verifying Release Artifacts](../development/release.md). The block does not check attestations.
 
 ## Verify the Running Version
 
-After either update method, check the service and its live metrics:
+Run these after either update method and after a rollback. Check the service state, the journal, and the version the running process reports:
 
 ```bash
+sudo systemctl is-active pve-exporter
 sudo systemctl status pve-exporter --no-pager
 sudo journalctl -u pve-exporter -n 50 --no-pager
-curl -fsS http://localhost:9221/metrics | grep '^pve_exporter_build_info{'
+expected=v1.16.0
+curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://localhost:9221/metrics | grep '^pve_exporter_build_info{' | grep -F "version=\"$expected\""
 ```
 
-Confirm the `version` label matches the intended release. `-version` reports the binary on disk, not necessarily the version still running in the service. If the automatic restart failed, run `sudo systemctl restart pve-exporter` and check again. Manual replacement also retains no rollback backup; an older release can be installed using the same matching-asset/checksum procedure.
+Set `expected` to the release you intend to run. The `curl` line retries briefly, because a service that has just restarted may not yet listen on the port. If the listen address or metrics path changed in `config.yml`, change the URL.
+
+Expect `active`, a `starting pve-exporter` line from the latest start in the journal, and a `version` label that matches the intended release. `pve_exporter_build_info` is emitted before the Proxmox API is contacted, so the version normally appears even when the API fails fast. If the API hangs instead, each request waits for `proxmox.timeout` (30 seconds by default) and is retried, so the scrape can take about three times that. The HTTP server gives up after 60 seconds and closes the connection, so `curl` may get an empty reply and no metrics at all. In that case, read the version from the `starting pve-exporter` line of the latest start in the journal, or from the root page `http://localhost:9221/`, which does not contact the API. `pve_exporter_up` is a separate check that reports whether the API is reachable.
+
+`-version` reports the binary on disk, not necessarily the version still running in the service. If `systemctl is-active` is not `active`, or the `version` label is wrong, read the journal, then restart once with `sudo systemctl restart pve-exporter` and check again. If it still fails, [roll back](#roll-back).
+
+## Roll Back
+
+Roll back from the [backup](#before-updating) you made before the update. Replace the directory name with the version you saved. The block installs the saved binary with the same staged sibling and atomic rename as the manual update.
+
+```bash
+(
+  set -euo pipefail
+  backup=/var/backups/pve-exporter/v1.16.0
+  staged=""
+  trap 'if [ -n "$staged" ]; then sudo rm -f "$staged"; fi' EXIT
+
+  sudo test -f "$backup/pve-exporter"
+  staged=$(sudo mktemp /usr/local/bin/.pve-exporter.XXXXXX)
+  sudo install -o root -g root -m 0755 "$backup/pve-exporter" "$staged"
+  sudo mv -fT "$staged" /usr/local/bin/pve-exporter
+  staged=""
+  sudo cmp /usr/local/bin/pve-exporter "$backup/pve-exporter"
+)
+```
+
+Restore the configuration only if it changed after the backup. Compare the whole directory first, because it can hold more than `config.yml`, such as `pve-root-ca.pem`. `diff -r` exits with status 1 when files differ, so run it on its own line:
+
+```bash
+sudo diff -r /etc/pve-exporter /var/backups/pve-exporter/v1.16.0/pve-exporter-config
+```
+
+For each file that differs, copy the backup version back. `cp -a` keeps the owner, group and mode saved in the backup. For example, for `config.yml`:
+
+```bash
+sudo cp -a /var/backups/pve-exporter/v1.16.0/pve-exporter-config/config.yml /etc/pve-exporter/config.yml
+```
+
+Then restart, and check the state, logs and version as in [Verify the Running Version](#verify-the-running-version). The `version` label must show the old release.
+
+```bash
+sudo systemctl restart pve-exporter
+```
+
+Without a saved binary, install the older release with [Manual update](#manual-update). Set `release` to its tag, then run the same verify steps. Self-update cannot install an older release.
