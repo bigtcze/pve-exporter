@@ -215,12 +215,12 @@ curl -fsS http://localhost:9221/metrics | grep -E '^(pve_node_load1|pve_vm_statu
 - `pve_vm_status` needs `VM.Audit` on the guest, and `pve_lxc_status` the same for containers. A host with no guests has no VM or LXC series, which is not a permission failure.
 - `pve_storage_total_bytes` needs `Datastore.Audit` on the storage. Without it, storage metrics are missing.
 
-Proxmox filters guest, storage, replication and task lists by the token's rights. Without the right, the list is shorter or empty, and the journal logs no error. Only some endpoints return HTTP 403 and log an error: node status, cluster status, HA resources, ZFS pools and guest status. A missing guest or storage series therefore does not show in the journal. Check the rights directly on a Proxmox node, as root:
+Proxmox filters guest, storage, replication and task lists by the token's rights. Without the right, the list is shorter or empty, and the journal logs no error, so a missing guest or storage series does not show in the journal. Check the rights directly on a Proxmox node, as root:
 
 ```bash
 pveum user token permissions monitoring@pve exporter
 ```
 
-If a guest or storage you expect is missing, compare it with the ACL table in step 1. If node status or ZFS metrics are missing, check the journal for 403 errors. See [Troubleshooting](troubleshooting.md).
+If a guest or storage you expect is missing, compare it with the ACL table in step 1. Node status, cluster status and ZFS pool requests that fail are logged as errors. Without `Sys.Audit` on `/`, the journal shows `failed to fetch cluster status`, with the HTTP status in the error text, and the cluster and HA metrics are missing, not zero. If node status, cluster or ZFS metrics are missing, check the journal for these errors. See [Troubleshooting](troubleshooting.md).
 
 Next, add the Prometheus scrape job in [prometheus.md](prometheus.md).

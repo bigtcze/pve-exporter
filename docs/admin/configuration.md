@@ -74,7 +74,7 @@ A YAML field set in `/etc/pve-exporter/config.yml` still wins over an environmen
   ```
 
   To accept connections on one interface only, use that interface's address, for example `listen_address: "192.0.2.10:9221"`.
-- Restrict the port to the Prometheus host with a firewall, for example `sudo ufw allow from 192.0.2.20 to any port 9221 proto tcp`, with your own address. Or put the exporter behind a reverse proxy that terminates TLS and authenticates clients.
+- Restrict the port to the Prometheus host with a firewall. A ufw rule restricts nothing unless ufw is active and denies incoming traffic by default, so check `sudo ufw status verbose` first; the rule itself is `sudo ufw allow from 192.0.2.20 to any port 9221 proto tcp`, with your own address. Or put the exporter behind a reverse proxy that terminates TLS and authenticates clients.
 - The exporter connects to the Proxmox API over HTTPS but does not verify its certificate by default (`proxmox.insecure_skip_verify: true`). Set `insecure_skip_verify: false` and trust your Proxmox CA as described below.
 - The configuration contains the token secret or password. Keep it readable only by `root` and the service group. The installation in [install.md](install.md) creates it with mode `0640`. The exporter warns about a world-readable file but does not change its mode.
 
@@ -128,14 +128,14 @@ Use this procedure to verify the API certificate. It applies when pveproxy uses 
 
    `SSL_CERT_FILE` replaces the CA bundle file that Go reads for this service only. Go still reads the default certificate directories, so the service keeps trusting the system CAs. The variable does not restrict the service to the Proxmox CA.
 
-5. **Confirm.** Check that the API is reachable, then search only the current run's journal for the disabled-verification warning:
+5. **Confirm.** Check that the API is reachable, then print the current run's journal:
 
    ```bash
    curl -fsS http://localhost:9221/metrics | grep '^pve_exporter_up'
-   sudo journalctl _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value pve-exporter)" --no-pager | grep 'TLS certificate verification is disabled'
+   sudo journalctl _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value pve-exporter)" --no-pager
    ```
 
-   Expect `pve_exporter_up 1`. The second command should print nothing: no matching line is the expected result, because the warning is logged only when verification is disabled. The `InvocationID` filter limits the search to the current start, so the warning from before the restart does not count.
+   Expect `pve_exporter_up 1`. The journal output starts with the `starting pve-exporter` line for this start and must not contain `TLS certificate verification is disabled`, which is logged at startup only when verification is disabled. The `InvocationID` filter limits the output to the current start, so a warning from before the restart does not appear.
 
 If the Proxmox node uses a custom or ACME certificate from a public CA, you do not need the CA file or `SSL_CERT_FILE`. Set `insecure_skip_verify: false` and restart.
 
