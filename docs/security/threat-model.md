@@ -42,7 +42,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 
 ### 2. Proxmox ACL scope (least privilege)
 
-- The [installation guide](../admin/install.md) recommends a dedicated user with the `PVEAuditor` role, and a token with privilege separation disabled to inherit user permissions (or explicit token ACLs when enabled).
+- The [installation guide](../admin/install.md) recommends a passwordless dedicated user with the `PVEAuditor` role on `/`, and an API token with privilege separation enabled (the Proxmox default) that has its own `PVEAuditor` ACL. The effective rights are the intersection of the user's and the token's ACLs, so the token can be narrowed or revoked without changing the user. The guide also documents the ACL scope for each metric family.
 - The exporter does not enforce ACLs. Permission failures and partial visibility show up as zero values or missing series, depending on the endpoint. `TestCompatibilityHAErrorZeros` asserts that HA resource counts are emitted as zero when cluster status is empty (`collector/compatibility_regression_test.go`). Failed or malformed API responses are logged and complete the scrape with `pve_exporter_up` at 0 (`TestMalformedNodesCompletesFailedScrapeOnce` and `TestInternalFailuresAreLogged` in `collector/phase2_test.go`).
 - **Residual risk:** an over-broad ACL grants the exporter more read access than needed. Operators choose the scope.
 
@@ -50,7 +50,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 
 - `proxmox.insecure_skip_verify` defaults to **`true`** (`config/config.go`, `PVE_INSECURE_SKIP_VERIFY`), so self-signed Proxmox certificates work out of the box. The HTTP client sets `InsecureSkipVerify` from this value (`collector/collector.go`, `NewProxmoxCollector`).
 - The exporter logs a startup warning when verification is disabled (`main.go`: "TLS certificate verification is disabled, this is insecure for production use").
-- Recommended: set `insecure_skip_verify: false` and trust the Proxmox CA on the exporter host.
+- Recommended: set `insecure_skip_verify: false` and trust the Proxmox CA on the exporter host. The [configuration guide](../admin/configuration.md#verified-proxmox-ca-setup) describes the verified setup, scoped to the service with `SSL_CERT_FILE`.
 - Tests: the httptest TLS servers in `collector/api_test.go` and `collector/mock_test.go` set `InsecureSkipVerify` explicitly so they can use self-signed certificates. No test asserts the default value, and none connects to a server with a verified certificate chain.
 - **Residual risk:** the default permits a man-in-the-middle on the exporter→Proxmox path. It is a documented compatibility trade-off (gosec G402 is suppressed with this justification in `collector/collector.go`).
 
