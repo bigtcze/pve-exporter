@@ -15,8 +15,8 @@ Individual tasks:
 | `mise run check-assets` | `promtool` check of `examples/prometheus.yml` and the complete exposition, plus the Grafana dashboard PromQL and metric-name contract test |
 | `mise run repro` | builds the release assets twice and compares checksums |
 
+Testing rules, including the 80% coverage gate and the regression-test requirement, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#testing-policy).
+
 ## Asset Checks
 
 The repository checks the shipped assets in CI (`mise run check-assets`): [`examples/prometheus.yml`](../../examples/prometheus.yml) and the fixture-backed exposition are validated with the pinned `promtool`, and every dashboard PromQL query must parse and reference only metric names and labels that the exporter emits. Grafana variables and macros (`$node`, `$__range`) are replaced with fixed values before parsing. These checks confirm syntax and names, not that a panel shows correct data at runtime. The Prometheus lint reports only the published legacy names listed in the test suite; these names are kept for compatibility.
-
-Testing rules, including the 80% coverage gate and the regression-test requirement, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#testing-policy).

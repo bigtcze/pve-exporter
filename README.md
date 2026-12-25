@@ -57,9 +57,7 @@ Import the dashboard as described in [docs/admin/grafana.md](docs/admin/grafana.
 
 - The metrics endpoint (`/metrics`, `/health`, and the root page) is plain HTTP with no authentication. Restrict network access to it.
 - The exporter does not verify the Proxmox API certificate by default (`proxmox.insecure_skip_verify: true`).
-
-See [configuration.md](docs/admin/configuration.md#endpoint-exposure-tls-and-file-permissions) for details and mitigations.
-
+- See [configuration.md](docs/admin/configuration.md#endpoint-exposure-tls-and-file-permissions) for details and mitigations.
 - Report suspected vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 - The [threat model](docs/security/threat-model.md) lists assets, trust boundaries, mitigations and residual risks. The [OpenSSF readiness assessment](docs/security/openssf-readiness.md) tracks project-level security criteria.
 

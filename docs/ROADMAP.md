@@ -7,7 +7,7 @@ pve-exporter is in **maintenance mode**. This page describes what the maintainer
 1. **Compatibility.** Keep published Prometheus metric names, types, labels and HELP text, configuration keys, environment variables, CLI flags and release asset names stable. Breaking changes need an explicit, documented compatibility plan.
 2. **Security fixes.** Handle reports made under [SECURITY.md](../SECURITY.md) and ship fixes in the latest release line.
 3. **Dependency and toolchain maintenance.** Keep Go, module dependencies, GitHub Actions and the pinned tools current through Renovate, with CI gates on every change.
-4. **Documentation accuracy.** Keep the README, examples and dashboards consistent with the shipped behaviour.
+4. **Documentation accuracy.** Keep the README, the guides under `docs/`, examples and dashboards consistent with the shipped behaviour.
 
 ## Known Limitations
 
