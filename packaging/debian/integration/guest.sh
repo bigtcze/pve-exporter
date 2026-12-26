@@ -1,7 +1,8 @@
 #!/bin/sh
-# Guest side of scripts/check-deb.sh. Runs inside the disposable Debian container
-# with systemd as PID 1; the host feeds this file on stdin:
-#   sh -s -- OLD_TAG OLD_DEB NEW_TAG NEW_DEB
+# Guest side of scripts/check-deb.sh. Runs inside the disposable container with
+# systemd as PID 1. check-deb.sh copies this file next to the packages in the
+# read-only directory mounted at /pkgs and runs it there:
+#   docker exec NAME sh /pkgs/guest.sh OLD_TAG OLD_DEB NEW_TAG NEW_DEB
 set -eu
 
 old_tag=$1
@@ -10,6 +11,9 @@ new_tag=$3
 new_deb=$4
 
 unit=/etc/systemd/system/pve-exporter.service
+packaged_unit=/usr/lib/systemd/system/pve-exporter.service
+enable_link=/etc/systemd/system/multi-user.target.wants/pve-exporter.service
+dropin_dir=/etc/systemd/system/pve-exporter.service.d
 manual_bin=/usr/local/bin/pve-exporter
 cfg_dir=/etc/pve-exporter
 cfg=$cfg_dir/config.yml
@@ -20,12 +24,15 @@ fail() { echo "check-deb: FAIL: $*" >&2; exit 1; }
 pass() { echo "check-deb: ok: $*"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 own() { stat -c '%U:%G %a' "$1"; }
+enabled() { [ "$(systemctl is-enabled pve-exporter 2>/dev/null || true)" = enabled ]; }
+active() { systemctl is-active --quiet pve-exporter; }
 pkg_installed() { [ "$(dpkg-query -W -f='${Status}' pve-exporter 2>/dev/null)" = "install ok installed" ]; }
 
-# Waits until /metrics reports the given build version in pve_exporter_build_info.
+# Waits until pve_exporter_build_info (the metric line, not any other output)
+# reports the given version.
 wait_metrics() {
   i=0
-  until curl -fsS "$metrics" 2>/dev/null | grep -qF "version=\"$1\""; do
+  until curl -fsS "$metrics" 2>/dev/null | grep '^pve_exporter_build_info{' | grep -qF "version=\"$1\""; do
     i=$((i + 1))
     if [ "$i" -gt 60 ]; then
       echo "check-deb: diagnostics for expected version $1:" >&2
@@ -33,7 +40,7 @@ wait_metrics() {
       journalctl -u pve-exporter -n 40 --no-pager >&2 || true
       curl -sS "$metrics" 2>&1 | grep build_info >&2 || true
       /usr/bin/pve-exporter -version >&2 || true
-      fail "metrics do not report version $1"
+      fail "metrics do not report version $1 on pve_exporter_build_info"
     fi
     sleep 1
   done
@@ -66,7 +73,7 @@ refused_install() {
   [ "$(sha "$unit")" = "$u" ] || fail "manual unit changed by the refused install"
   [ "$(sha "$manual_bin")" = "$b" ] || fail "manual binary changed by the refused install"
   if pkg_installed; then fail "package is installed despite the refusal"; fi
-  pass "install refused with manual unit and binary; both files unchanged"
+  pass "install refused over manual unit and binary; both files unchanged"
 }
 
 # Moves the manual unit and binary out of the way, as the operator would.
@@ -79,15 +86,58 @@ move_manual_aside() {
 assert_running() {
   [ "$(sha "$cfg")" = "$2" ] || fail "config content changed on $1 install"
   [ "$(own "$cfg")" = "root:pve-exporter 640" ] || fail "config owner or mode changed: $(own "$cfg")"
-  [ "$(systemctl is-enabled pve-exporter 2>/dev/null || true)" = enabled ] || fail "service is not enabled after $1 install"
-  systemctl is-active --quiet pve-exporter || { journalctl -u pve-exporter -n 50 --no-pager >&2; fail "service is not active after $1 install"; }
+  enabled || fail "service is not enabled after $1 install"
+  active || { journalctl -u pve-exporter -n 50 --no-pager >&2; fail "service is not active after $1 install"; }
   wait_metrics "$1"
 }
 
-# A. Refused install over manual files on a clean system.
+# A. Migration from a manual installation, set up as docs/admin/install.md describes.
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin pve-exporter
+manual_uid=$(id -u pve-exporter)
+install -d -o root -g pve-exporter -m 0750 "$cfg_dir"
+install -o root -g pve-exporter -m 0600 /dev/null "$cfg"
+cat > "$cfg" <<'EOF'
+proxmox:
+  host: "pve.lan.example"
+  port: 8006
+  token_id: "monitoring@pve!manual"
+  token_secret: "manual-secret"
+  insecure_skip_verify: false
+  timeout: 45s
+server:
+  listen_address: ":9300"
+  metrics_path: "/metrics"
+EOF
+manual_cfg=$(sha "$cfg")
 place_manual
-refused_install "$new_deb"
+
+# The refused install must leave the manual unit, binary, configuration and account unchanged.
+refused_install "$old_deb"
+[ "$(id -u pve-exporter)" = "$manual_uid" ] || fail "service account changed by the refused install"
+[ "$(sha "$cfg")" = "$manual_cfg" ] || fail "manual config changed by the refused install"
+[ "$(own "$cfg")" = "root:pve-exporter 600" ] || fail "manual config owner or mode changed by the refused install"
 move_manual_aside
+
+apt_install "$old_deb"
+[ "$(id -u pve-exporter)" = "$manual_uid" ] || fail "migration changed the service account UID"
+[ "$(sha "$cfg")" = "$manual_cfg" ] || fail "migration changed the config content"
+[ "$(own "$cfg")" = "root:pve-exporter 600" ] || fail "migration changed the config owner or mode"
+if enabled; then fail "migration enabled the service"; fi
+if active; then fail "migration started the service"; fi
+pass "migration from manual install: account UID and config kept; service neither enabled nor active"
+
+# Purge with no operator files: the migrated config and the directory it leaves empty go.
+apt-get purge -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fail "purge after migration failed"; }
+[ ! -e "$cfg" ] || fail "config.yml still present after purge"
+[ ! -e "$cfg_dir" ] || fail "$cfg_dir still present after purge with no operator files"
+if grep -q 'kept /etc/pve-exporter' /tmp/apt.log; then cat /tmp/apt.log >&2; fail "purge reported a kept directory with no operator files"; fi
+pass "purge after migration: config.yml and $cfg_dir removed"
+
+# Delete the account so that the next install is a true fresh install.
+userdel pve-exporter
+if getent group pve-exporter >/dev/null; then groupdel pve-exporter; fi
+if getent passwd pve-exporter >/dev/null; then fail "service account still exists after userdel"; fi
+pass "service account deleted"
 
 # B. Fresh install of the old release: account, configuration, no start.
 apt_install "$old_deb"
@@ -100,8 +150,8 @@ esac
 [ "$(own "$cfg_dir")" = "root:pve-exporter 750" ] || fail "$cfg_dir is $(own "$cfg_dir"), want root:pve-exporter 750"
 [ "$(own "$cfg")" = "root:pve-exporter 640" ] || fail "$cfg is $(own "$cfg"), want root:pve-exporter 640"
 cmp -s "$cfg" /usr/share/pve-exporter/config.example.yml || fail "created config differs from config.example.yml"
-[ "$(systemctl is-enabled pve-exporter 2>/dev/null || true)" != enabled ] || fail "service enabled by a fresh install"
-if systemctl is-active --quiet pve-exporter; then fail "service started by a fresh install"; fi
+if enabled; then fail "service enabled by a fresh install"; fi
+if active; then fail "service started by a fresh install"; fi
 pass "fresh install: account, configuration created, service neither enabled nor active"
 
 # C. Edit the configuration (keeps the inode and its owner), then enable and start.
@@ -141,36 +191,49 @@ pass "rollback to $old_tag: configuration identical, enabled, running the old ve
 # G. Upgrade while stopped and disabled stays stopped and disabled.
 systemctl disable --now pve-exporter.service
 apt_install "$new_deb"
-[ "$(systemctl is-enabled pve-exporter 2>/dev/null || true)" != enabled ] || fail "upgrade enabled a disabled service"
-if systemctl is-active --quiet pve-exporter; then fail "upgrade started a stopped service"; fi
+if enabled; then fail "upgrade enabled a disabled service"; fi
+if active; then fail "upgrade started a stopped service"; fi
 [ "$(sha "$cfg")" = "$cfg_sha" ] || fail "config changed on upgrade while stopped"
 pass "upgrade while stopped and disabled: still stopped and disabled"
 systemctl enable --now pve-exporter.service
 wait_metrics "$new_tag"
 
-# H. Remove: unit and binary gone, service stopped, configuration kept.
-apt-get remove -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fail "apt-get remove failed"; }
-[ ! -e "$unit" ] || fail "unit still present after remove"
-[ ! -e /usr/bin/pve-exporter ] || fail "binary still present after remove"
-if systemctl is-active --quiet pve-exporter; then fail "service still active after remove"; fi
-[ "$(sha "$cfg")" = "$cfg_sha" ] || fail "config changed by remove"
-pass "remove: unit and binary gone, service stopped, configuration kept"
+# G2. A restart that fails on upgrade must not leave the package half-configured.
+# The drop-in makes every start fail at ExecStartPre without auto-restart, so
+# postinst's try-restart fails deterministically.
+mkdir -p "$dropin_dir"
+printf '[Service]\nRestart=no\nExecStartPre=/bin/false\n' > "$dropin_dir/zz-fail.conf"
+systemctl daemon-reload
+apt_install --allow-downgrades "$old_deb"
+grep -q 'could not restart the service' /tmp/apt.log || { cat /tmp/apt.log >&2; fail "postinst did not report the failed restart"; }
+[ "$(dpkg-query -W -f='${Status}' pve-exporter)" = "install ok installed" ] || fail "package not 'install ok installed' after a failed restart"
+[ "$(dpkg-query -W -f='${Version}' pve-exporter)" = "${old_tag#v}" ] || fail "installed version is not ${old_tag#v} after the failed restart"
+[ -z "$(dpkg --audit)" ] || fail "dpkg --audit reports problems after a failed restart: $(dpkg --audit)"
+rm -f "$dropin_dir/zz-fail.conf"
+rmdir "$dropin_dir"
+systemctl daemon-reload
+systemctl reset-failed pve-exporter.service 2>/dev/null || true
+systemctl restart pve-exporter.service || fail "restart after removing the drop-in failed"
+wait_metrics "$old_tag"
+pass "failed restart on upgrade: package left 'install ok installed', warning printed"
 
-# I. Reinstall with an existing configuration. A manual unit and binary block it;
-#    once moved away, the install succeeds and keeps the configuration's bytes,
-#    owner and mode, even when the operator has changed the owner and mode.
-chown root:root "$cfg"
-chmod 0600 "$cfg"
-place_manual
-refused_install "$new_deb"
-move_manual_aside
+# H. Remove: unit, binary and enablement gone, service stopped, configuration kept.
+apt-get remove -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fail "apt-get remove failed"; }
+[ ! -e "$packaged_unit" ] || fail "packaged unit still present after remove"
+[ ! -e /usr/bin/pve-exporter ] || fail "binary still present after remove"
+if [ -e "$enable_link" ] || [ -L "$enable_link" ]; then fail "enablement symlink still present after remove"; fi
+if active; then fail "service still active after remove"; fi
+[ "$(sha "$cfg")" = "$cfg_sha" ] || fail "config changed by remove"
+pass "remove: packaged unit, binary and enablement gone, service stopped, configuration kept"
+
+# I. Reinstall with the configuration kept: configuration untouched, service stays disabled.
 apt_install "$new_deb"
 [ "$(sha "$cfg")" = "$cfg_sha" ] || fail "reinstall changed the configuration content"
-[ "$(own "$cfg")" = "root:root 600" ] || fail "reinstall changed the configuration owner or mode: $(own "$cfg")"
-[ "$(systemctl is-enabled pve-exporter 2>/dev/null || true)" != enabled ] || fail "reinstall enabled the service"
+[ "$(own "$cfg")" = "root:pve-exporter 640" ] || fail "reinstall changed the configuration owner or mode: $(own "$cfg")"
+if enabled; then fail "reinstall enabled the service"; fi
 pass "reinstall with kept configuration: configuration preserved, service not enabled"
 
-# J. Purge: config.yml removed, operator file kept, directory kept, account kept.
+# J. Purge with an operator-added file: config.yml goes; the file, directory and account stay.
 printf 'operator CA\n' > "$cfg_dir/ca.pem"
 systemctl disable --now pve-exporter.service 2>/dev/null || true
 apt-get purge -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fail "apt-get purge failed"; }
@@ -178,7 +241,7 @@ apt-get purge -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fai
 [ -e "$cfg_dir/ca.pem" ] || fail "operator-added file removed by purge"
 [ -d "$cfg_dir" ] || fail "configuration directory removed while it still holds files"
 getent passwd pve-exporter >/dev/null || fail "service account removed by purge"
-grep -q 'kept /etc/pve-exporter' /tmp/apt.log || { cat /tmp/apt.log >&2; fail "purge did not report the kept directory"; }
-pass "purge: config.yml gone, operator file and account kept"
+if ! grep -q 'kept /etc/pve-exporter' /tmp/apt.log; then cat /tmp/apt.log >&2; fail "purge did not report the kept directory"; fi
+pass "purge with operator file: config.yml gone, operator file and account kept"
 
 echo "check-deb: guest lifecycle passed"

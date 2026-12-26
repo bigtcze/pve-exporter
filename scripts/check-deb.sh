@@ -4,7 +4,7 @@
 # Builds two release versions with scripts/build-release.sh into a temporary
 # directory, checks the artifacts on the host, then runs the package lifecycle
 # in a disposable Debian trixie container with systemd as PID 1
-# (packaging/debian/test). The container gets no host mount except the
+# (packaging/debian/integration). The container gets no host mount except the
 # read-only package directory, has no network, and is removed on exit.
 set -euo pipefail
 
@@ -78,9 +78,9 @@ pkgs="$work/pkgs"
 mkdir -p "$pkgs"
 cp "$work/new"/pve-exporter_0.0.2_amd64.deb "$pkgs/"
 cp "$work/old"/pve-exporter_0.0.1_amd64.deb "$pkgs/"
-cp packaging/debian/test/guest.sh "$pkgs/guest.sh"
+cp packaging/debian/integration/guest.sh "$pkgs/guest.sh"
 
-docker build -q -t "$image" packaging/debian/test >/dev/null
+docker build -q -t "$image" packaging/debian/integration >/dev/null
 
 # The container drops the default AppArmor profile (systemd needs it to
 # mount cgroup and fs state) but keeps default seccomp; it gets SYS_ADMIN and
