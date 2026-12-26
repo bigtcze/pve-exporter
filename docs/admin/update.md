@@ -60,7 +60,7 @@ The package does not copy the binary, because rollback installs an older `.deb` 
 Roll back with the block in [Install the Debian Package](install.md#install-the-debian-package), with two changes:
 
 1. Set `release=` to the old tag, such as `vX.Y.Z`. Do not leave it empty, because that installs the latest release. The tag must be a release that publishes a `.deb`; v1.17.0 and earlier do not.
-2. Add `--allow-downgrades` to the apt line, so that it reads `sudo apt install --allow-downgrades ./"$deb"`. Without the flag, apt refuses an older version.
+2. Add `--allow-downgrades` to the apt line, so that it reads `sudo apt install --allow-downgrades ./"$deb"`. The flag states that the older version is intended; with `-y`, apt refuses a downgrade without it.
 
 The package does not roll back `config.yml`. If the configuration changed after the backup, restore it from the backup directory as described in [Roll Back](#roll-back) (the manual section), then restart the service. The `diff -rq` check and the `cp -a` commands there work for `/etc/pve-exporter` with the backup path `/var/backups/pve-exporter/deb-<version>/pve-exporter-config`.
 
