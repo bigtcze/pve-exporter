@@ -100,7 +100,7 @@ func (c *ProxmoxCollector) Collect(ch chan<- prometheus.Metric) {
 
 	go func() {
 		defer wg.Done()
-		c.collectReplicationMetrics(ch)
+		c.collectReplicationMetrics(ch, nodes)
 	}()
 
 	go func() {

@@ -7,7 +7,7 @@ Each API section has an ACL line that names the privilege it needs; local hardwa
 General rules:
 
 - A failed API request omits the series it feeds, except where a section says a zero is emitted (see the cluster, HA and node count rules below).
-- Requests that Proxmox must forward to an offline node normally fail. So for an offline node, its detailed node, guest, storage, ZFS pool, certificate and backup-task data is missing, and its guest counts are `0`. Its `pve_node_up` is `0`.
+- Requests that Proxmox must forward to an offline node normally fail. So for an offline node, its detailed node, guest, storage, ZFS pool, certificate, backup-task and replication data is missing, and its guest counts are `0`. Its `pve_node_up` is `0`.
 - A missing numeric field in most API responses is decoded as `0` and is emitted as `0`. Such a zero is not an observed value. Exceptions are listed in each section: the node load averages and CPU frequency are parsed from strings and omitted when absent or not numeric, and LXC PSI values are omitted when they do not parse as numbers.
 - If authentication or initial node discovery fails, all resource and local hardware collectors are skipped. Only exporter build, status, and scrape-duration metrics are exposed.
 - Cumulative I/O values are totals, not throughput; for example, `rate(pve_disk_read_bytes_total[5m])` gives bytes per second.
@@ -268,21 +268,22 @@ Missing versus zero:
 
 Labels: `guest`, `job`.
 
-ACL: replication jobs are listed only for guests the token can audit (`VM.Audit`, `/vms/{vmid}`). An inaccessible replication endpoint omits these metrics.
+Sources: the exporter lists the jobs from `/cluster/replication`, which returns only the job configuration. It reads each job's state from `/nodes/{node}/replication` on every node. A job is emitted once, from the first node in the node list that returns it, so a guest that moves during a scrape does not produce a duplicate series.
 
-**Do not use these metrics to alert on replication failures.** Tracked in [issue #83](https://github.com/bigtcze/pve-exporter/issues/83). The exporter reads `/cluster/replication`, which returns only the job configuration. The fields that hold the real state (`last_sync`, `duration`, `fail_count` and `error`) exist only in the per-node endpoint `/nodes/{node}/replication`, which the exporter does not call. So with this API:
+ACL: replication jobs are listed only for guests the token can audit (`VM.Audit`, `/vms/{vmid}`). The per-node requests use the same filter.
 
-- `pve_replication_last_sync_timestamp` is omitted, because `last_sync` is 0.
-- `pve_replication_duration_seconds` is `0`.
-- `pve_replication_status` is `1` for every visible job, whatever its real state.
+Missing versus zero:
 
-The test fixture `collector/testdata/replication.json` includes those fields, so the tests do not show this limitation.
+- If `/cluster/replication` fails or lists no jobs, no replication series are emitted. With no jobs, the exporter makes no per-node requests.
+- If the `/nodes/{node}/replication` request for a node fails, the jobs of that node are omitted for that scrape, and the journal logs `failed to fetch replication status` with the node name. Jobs on other nodes are still emitted. Jobs on an offline or failing node are therefore missing, not healthy: `pve_replication_status == 0` does not catch them. Check the journal, or alert on a job's series disappearing.
+- A disabled job is still listed, with the state it last recorded.
+- A job that has never run has no `pve_replication_last_sync_timestamp` and no `pve_replication_duration_seconds` series. Its `pve_replication_status` is `1`, because no failure has been recorded. Before you read a `1` as a successful sync, check that the job has a last-sync series.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `pve_replication_last_sync_timestamp` | gauge | Last successful sync in Unix seconds, emitted only when the API timestamp is positive. Not returned by `/cluster/replication` |
-| `pve_replication_duration_seconds` | gauge | Duration of the last replication in seconds. `0` when the field is absent, which is always the case here |
-| `pve_replication_status` | gauge | 0 if failure count is positive or an error is present, otherwise 1. Always 1 here, because the fields are absent |
+| `pve_replication_last_sync_timestamp` | gauge | Last successful sync in Unix seconds (`last_sync`). Emitted only when the value is positive |
+| `pve_replication_duration_seconds` | gauge | Duration of the last run in seconds (`duration`). Emitted only once a run has ended |
+| `pve_replication_status` | gauge | 0 if the failure count is positive or an error is present, otherwise 1. Not emitted when the API omits the failure count |
 
 ## Certificate Metrics
 

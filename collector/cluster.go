@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"strconv"
 	"sync"
 	"time"
 
@@ -58,28 +57,63 @@ func (c *ProxmoxCollector) collectClusterMetrics(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(c.haResourcesActive, prometheus.GaugeValue, float64(haActive))
 }
 
-func (c *ProxmoxCollector) collectReplicationMetrics(ch chan<- prometheus.Metric) {
-	result, err := fetchJSON[replicationResponse](c, "/cluster/replication")
+// collectReplicationMetrics reads the job state from the per-node endpoints, because
+// /cluster/replication returns only configuration. A failed node omits its own jobs.
+func (c *ProxmoxCollector) collectReplicationMetrics(ch chan<- prometheus.Metric, nodes []string) {
+	configured, err := fetchJSON[replicationResponse](c, "/cluster/replication")
 	if err != nil {
 		c.logger.Error("failed to fetch replication status", "error", err)
 		return
 	}
+	// Without any job, the per-node requests would only take N cluster-wide pmxcfs locks per scrape.
+	if len(configured.Data) == 0 {
+		return
+	}
 
-	for _, job := range result.Data {
-		guest := strconv.FormatInt(job.Guest, 10)
-		jobID := job.ID
+	perNode := make([][]replicationEntry, len(nodes))
+	var wg sync.WaitGroup
+	for i, node := range nodes {
+		wg.Add(1)
+		go func(i int, nodeName string) {
+			defer wg.Done()
 
-		if job.LastSync > 0 {
-			ch <- prometheus.MustNewConstMetric(c.replicationLastSync, prometheus.GaugeValue, float64(job.LastSync), guest, jobID)
+			result, err := fetchJSON[replicationResponse](c, apiPathf("/nodes/%s/replication", nodeName))
+			if err != nil {
+				c.logger.Error("failed to fetch replication status", "node", nodeName, "error", err)
+				return
+			}
+			perNode[i] = result.Data
+		}(i, node)
+	}
+	wg.Wait()
+
+	// A guest that migrates during the scrape can be listed by two nodes. The labels have
+	// no node, so a second series with the same labels would fail the whole gather.
+	seen := make(map[string]bool)
+	for _, jobs := range perNode {
+		for _, job := range jobs {
+			if seen[job.ID] {
+				continue
+			}
+			seen[job.ID] = true
+
+			guest := job.Guest.String()
+			if job.LastSync > 0 {
+				ch <- prometheus.MustNewConstMetric(c.replicationLastSync, prometheus.GaugeValue, float64(job.LastSync), guest, job.ID)
+			}
+			// An absent duration means no run has ended yet, which is not a zero duration.
+			if job.Duration != nil {
+				ch <- prometheus.MustNewConstMetric(c.replicationDuration, prometheus.GaugeValue, *job.Duration, guest, job.ID)
+			}
+			// An absent fail_count means the state is unknown, so no status is reported.
+			if job.FailCount != nil {
+				status := 1.0
+				if *job.FailCount > 0 || job.Error != "" {
+					status = 0
+				}
+				ch <- prometheus.MustNewConstMetric(c.replicationStatus, prometheus.GaugeValue, status, guest, job.ID)
+			}
 		}
-
-		ch <- prometheus.MustNewConstMetric(c.replicationDuration, prometheus.GaugeValue, job.Duration, guest, jobID)
-
-		status := 1.0
-		if job.FailCount > 0 || job.Error != "" {
-			status = 0
-		}
-		ch <- prometheus.MustNewConstMetric(c.replicationStatus, prometheus.GaugeValue, status, guest, jobID)
 	}
 }
 
