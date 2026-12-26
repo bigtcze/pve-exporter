@@ -7,7 +7,123 @@
   <a href="https://github.com/bigtcze/pve-exporter/releases"><img src="https://img.shields.io/github/release/bigtcze/pve-exporter.svg" alt="GitHub release"></a>
 </p>
 
-Prometheus exporter for Proxmox VE API metrics and local host hardware metrics, written in Go.
+pve-exporter is a Prometheus exporter, written in Go, for Proxmox VE. It is for operators who run Proxmox VE and want its state in Prometheus, usually with Grafana. It serves metrics over plain HTTP at `/metrics` on port 9221 by default.
+
+Through the Proxmox API, it collects cluster status and quorum, HA resource counts, node status, QEMU and LXC guests, storage, ZFS pools, replication jobs, backup timestamps and node certificate expiry. It sees only what the configured token or user is allowed to audit. The [metrics reference](docs/reference/metrics.md) lists every metric.
+
+Some data comes from the exporter's own host, not from the Proxmox API:
+
+- ZFS ARC and disk I/O, read from `/proc`. No extra software is needed.
+- Sensors, which need `lm-sensors`.
+- SMART, which needs a scheduled root helper script.
+
+Running the exporter on another machine does not add these for the Proxmox nodes. Local metrics always describe the exporter's own host. [docs/admin/hardware.md](docs/admin/hardware.md) sets up the optional collectors.
+
+## Dashboard
+
+[![Grafana dashboard for pve-exporter, with cluster overview, guest, storage, ZFS and sensor panels](docs/images/grafana-dashboard.png)](https://grafana.com/grafana/dashboards/24550)
+
+The dashboard is Grafana.com dashboard 24550. Import steps are in [Prometheus and Grafana](#prometheus-and-grafana).
+
+## Quick Start
+
+This path installs the amd64 binary on a systemd Linux host. Run the commands on the exporter host unless a step says otherwise. For arm64 or ARMv7, see [install.md step 2](docs/admin/install.md#2-install-the-binary-and-service-account), which lists the asset for each architecture.
+
+### 1. Create a scoped Proxmox token
+
+Run as root on a Proxmox VE node. The user and its token both get read-only audit rights (`PVEAuditor`). Privilege separation (`-privsep 1`) limits the token to the rights that both grant.
+
+```bash
+pveum user add monitoring@pve
+pveum acl modify / -user monitoring@pve -role PVEAuditor
+pveum user token add monitoring@pve exporter -privsep 1
+pveum acl modify / -token 'monitoring@pve!exporter' -role PVEAuditor
+```
+
+`pveum user token add` prints the token secret once. Copy it now. The ACL table for each path is in [install.md step 1](docs/admin/install.md#1-create-a-proxmox-user-and-api-token).
+
+### 2. Install the binary
+
+The script selects the latest release, downloads the binary and `checksums.txt`, and installs only if the SHA256 check passes. A failed download or a checksum mismatch installs nothing.
+
+```bash
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin pve-exporter
+(
+  set -euo pipefail
+  asset=pve-exporter-linux-amd64
+  base=https://github.com/bigtcze/pve-exporter/releases/latest/download
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL -o "$tmp/$asset" "$base/$asset"
+  curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt"
+  (cd "$tmp" && grep "  ${asset}$" checksums.txt | sha256sum --check --strict -)
+  sudo install -o root -g root -m 0755 "$tmp/$asset" /usr/local/bin/pve-exporter
+  /usr/local/bin/pve-exporter -version
+)
+```
+
+`-version` prints the version of the binary on disk. See [install.md step 2](docs/admin/install.md#2-install-the-binary-and-service-account) for details.
+
+### 3. Create the configuration
+
+The file is created with its owner and mode before any secret is written. The heredoc contains placeholders only.
+
+```bash
+sudo install -d -o root -g pve-exporter -m 0750 /etc/pve-exporter
+sudo install -o root -g pve-exporter -m 0640 /dev/null /etc/pve-exporter/config.yml
+sudo tee /etc/pve-exporter/config.yml > /dev/null <<'EOF'
+proxmox:
+  host: "proxmox.example.com"
+  token_id: "monitoring@pve!exporter"
+  token_secret: "your-token-secret"
+EOF
+sudoedit /etc/pve-exporter/config.yml
+```
+
+In the editor, set `host` to the host name or IP address of a Proxmox node (a PVE node name need not resolve in DNS), and set `token_secret` to the secret from step 1. Enter the secret in the editor, not on the command line. The API port defaults to 8006. The metrics listen on `:9221` on all interfaces, so bind to one address or firewall the port as described in [configuration.md](docs/admin/configuration.md#endpoint-exposure-tls-and-file-permissions).
+
+The API certificate is not verified by default (`insecure_skip_verify: true`). After you install the Proxmox CA, set it to `false` as described in [Verified Proxmox CA Setup](docs/admin/configuration.md#verified-proxmox-ca-setup).
+
+### 4. Create and start the service
+
+Create the systemd unit from [install.md step 4](docs/admin/install.md#4-create-the-systemd-service). Then load it and start the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now pve-exporter
+```
+
+### 5. Check the first metrics
+
+```bash
+curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://localhost:9221/metrics \
+  | grep -E '^(pve_exporter_up |pve_node_load1\{)'
+```
+
+Expect `pve_exporter_up 1` and a `pve_node_load1{node="..."}` line for each online node. `pve_exporter_up 1` only shows that authentication and node discovery worked. `pve_node_load1` needs `Sys.Audit` on the node, so it shows that the exporter can read node status. It does not cover guests or storage, which need `VM.Audit` and `Datastore.Audit`; [install.md step 5](docs/admin/install.md#5-start-verify-and-scrape) lists those checks.
+
+If `pve_exporter_up 0` appears, authentication or node discovery failed, and the exporter skips all resource metrics. If `pve_node_load1` is missing for an online node, the node status request failed or the token lacks `Sys.Audit`. In both cases, read the journal with `sudo journalctl -u pve-exporter -n 50 --no-pager`. [Troubleshooting](docs/admin/troubleshooting.md) explains the other checks.
+
+## Prometheus and Grafana
+
+Add this scrape job to Prometheus, replacing the target with the exporter host:
+
+```yaml
+scrape_configs:
+  - job_name: 'proxmox'
+    static_configs:
+      - targets: ['pve-exporter:9221']
+    scrape_interval: 30s
+    scrape_timeout: 10s
+```
+
+[docs/admin/prometheus.md](docs/admin/prometheus.md) explains the timeouts. A longer example with labels is in [examples/prometheus.yml](examples/prometheus.yml).
+
+To add the dashboard, import [Grafana.com dashboard 24550](https://grafana.com/grafana/dashboards/24550), or import [grafana/pve-exporter.json](grafana/pve-exporter.json). See [docs/admin/grafana.md](docs/admin/grafana.md).
+
+## Updating
+
+Save a backup of the binary and configuration first. Then update with `sudo /usr/local/bin/pve-exporter -selfupdate` on amd64 or arm64, or with the manual steps. ARMv7 hosts must update manually. Verify the running version afterwards. [docs/admin/update.md](docs/admin/update.md) covers backups, rollback and verification.
 
 ## Guides
 
@@ -15,56 +131,22 @@ Prometheus exporter for Proxmox VE API metrics and local host hardware metrics, 
 |------|------|
 | Install the binary and systemd service | [docs/admin/install.md](docs/admin/install.md) |
 | Configure YAML, environment variables, endpoint exposure and TLS | [docs/admin/configuration.md](docs/admin/configuration.md) |
-| Update, roll back or verify the running version | [docs/admin/update.md](docs/admin/update.md) |
-| Remove the service, configuration or hardware job | [docs/admin/install.md#removal](docs/admin/install.md#removal) |
-| Verify release artifacts | [docs/development/release.md](docs/development/release.md) |
 | Enable the optional sensors and SMART collectors | [docs/admin/hardware.md](docs/admin/hardware.md) |
 | Add the Prometheus scrape job | [docs/admin/prometheus.md](docs/admin/prometheus.md) |
 | Import the Grafana dashboard | [docs/admin/grafana.md](docs/admin/grafana.md) |
+| Update, roll back or verify the running version | [docs/admin/update.md](docs/admin/update.md) |
+| Remove the service, configuration or hardware job | [docs/admin/install.md#removal](docs/admin/install.md#removal) |
+| Verify release artifacts | [docs/development/release.md](docs/development/release.md) |
 | Troubleshoot missing or unexpected metrics | [docs/admin/troubleshooting.md](docs/admin/troubleshooting.md) |
 | Look up metric names, labels and semantics | [docs/reference/metrics.md](docs/reference/metrics.md) |
 | Set up a development environment and run tests | [docs/development/development.md](docs/development/development.md), [docs/development/testing.md](docs/development/testing.md) |
-| Contribute, or understand project governance | [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md) |
-
-## Systemd Installation
-
-Installation steps are in [docs/admin/install.md](docs/admin/install.md). Add the Prometheus scrape job from [docs/admin/prometheus.md](docs/admin/prometheus.md).
-
-## Updating
-
-Self-update and manual update steps are in [docs/admin/update.md](docs/admin/update.md), which also covers saving a backup and rolling back. ARMv7 hosts must update manually.
-
-## Verifying Release Artifacts
-
-See [docs/development/release.md](docs/development/release.md) for checksum, attestation and rebuild verification.
-
-## Configuration
-
-See [docs/admin/configuration.md](docs/admin/configuration.md) for the YAML and environment options, authentication and TLS settings.
-
-## Local Hardware Setup
-
-Optional sensors and SMART collectors run on the exporter host. See [docs/admin/hardware.md](docs/admin/hardware.md).
-
-## Metrics
-
-The metric inventory, labels and missing-data semantics are in [docs/reference/metrics.md](docs/reference/metrics.md).
-
-## Grafana Dashboard
-
-Import the dashboard as described in [docs/admin/grafana.md](docs/admin/grafana.md).
 
 ## Security
 
 - The metrics endpoint (`/metrics`, `/health`, and the root page) is plain HTTP with no authentication. Restrict network access to it.
-- The exporter does not verify the Proxmox API certificate by default (`proxmox.insecure_skip_verify: true`).
-- See [configuration.md](docs/admin/configuration.md#endpoint-exposure-tls-and-file-permissions) for details and mitigations.
+- The exporter does not verify the Proxmox API certificate by default (`proxmox.insecure_skip_verify: true`). See [configuration.md](docs/admin/configuration.md#endpoint-exposure-tls-and-file-permissions) for mitigations.
 - Report suspected vulnerabilities privately, as described in [SECURITY.md](.github/SECURITY.md).
 - The [threat model](docs/security/threat-model.md) lists assets, trust boundaries, mitigations and residual risks. The [OpenSSF readiness assessment](docs/security/openssf-readiness.md) tracks project-level security criteria.
-
-## Development
-
-Toolchain setup is in [docs/development/development.md](docs/development/development.md). The `mise run verify` gate and individual tasks are in [docs/development/testing.md](docs/development/testing.md). Start with [AGENTS.md](AGENTS.md) for project contracts.
 
 ## Contributing and Governance
 
