@@ -73,7 +73,7 @@ check_release() {
 check_release "$work/old" "$old_tag"
 check_release "$work/new" "$new_tag"
 
-# Container inputs: the debs, the checksums and the guest script, read-only.
+# Container inputs: the amd64 debs and the guest script, read-only.
 pkgs="$work/pkgs"
 mkdir -p "$pkgs"
 cp "$work/new"/pve-exporter_0.0.2_amd64.deb "$pkgs/"

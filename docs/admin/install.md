@@ -334,7 +334,7 @@ Use this to replace a manual installation, from [step 2](#2-install-the-binary-a
    sudo systemctl daemon-reload
    ```
 
-4. Check the drop-ins. A drop-in that sets `ExecStart` to `/usr/local/bin/pve-exporter` would start the moved binary. Remove that line, or change it to `/usr/bin/pve-exporter`. The packaged unit already runs `/usr/bin/pve-exporter -config /etc/pve-exporter/config.yml`:
+4. Check the drop-ins. A drop-in that sets `ExecStart` to `/usr/local/bin/pve-exporter` points to the moved binary, so the service cannot start. Either remove every `ExecStart` line from the drop-in, including the empty `ExecStart=`, or keep both lines and change the path to `/usr/bin/pve-exporter`. An empty `ExecStart=` left on its own clears the packaged command, and the service does not start. The packaged unit already runs `/usr/bin/pve-exporter -config /etc/pve-exporter/config.yml`:
 
    ```bash
    sudo grep -rn '^ExecStart' /etc/systemd/system/pve-exporter.service.d/ || true
@@ -370,7 +370,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now pve-exporter
 ```
 
-If you changed a drop-in in step 4, copy the saved version back from `/root/pve-exporter-migration/pve-exporter.service.d/` before you enable the service. Do not run `apt-get purge` for this, because purge deletes `config.yml`.
+If you changed a drop-in in step 4, copy the saved version back from `/root/pve-exporter-migration/pve-exporter.service.d/` before you enable the service. Do not purge the package while the manual installation uses `/etc/pve-exporter/config.yml`, because purge deletes that file. This also applies later: after the removal, dpkg still lists the package with the state `config-files`, so a cleanup of residual packages would purge it.
 
 ## Removal
 
@@ -455,7 +455,14 @@ The `useradd` command in [step 2](#2-install-the-binary-and-service-account) cre
 )
 ```
 
-To reinstall with a kept configuration, service cleanup has already removed the binary, the unit and the drop-ins. Follow these steps in order:
+To reinstall the **Debian package** with a kept configuration after this block:
+
+1. Install the package, as in [Install the Debian Package](#install-the-debian-package). It creates the account again and does not change the kept `config.yml`.
+2. Run `sudo chgrp -R pve-exporter /etc/pve-exporter` so the service can read the file.
+3. Recreate the drop-ins you need, if you removed them. Do not add the step 4 unit, because it would shadow the packaged one.
+4. Run `sudo systemctl enable --now pve-exporter`, then check it with [step 5](#5-start-verify-and-scrape).
+
+To reinstall **manually** with a kept configuration, service cleanup has already removed the binary, the unit and the drop-ins. Follow these steps in order:
 
 1. Run step 2. It creates the account and installs the binary.
 2. Skip step 3, because it overwrites `config.yml`.

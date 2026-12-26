@@ -55,8 +55,8 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 From the repository root:
 
 ```bash
-mise install            # Go, golangci-lint, actionlint, ShellCheck, promtool, gosec, govulncheck and gitleaks at pinned versions
-mise run verify         # full gate: coverage, lint, lint-shell, check-assets, security, build, reproducible-build check
+mise install            # Go, golangci-lint, actionlint, ShellCheck, promtool, gosec, govulncheck, gitleaks and nFPM at pinned versions
+mise run verify         # full gate: coverage, lint, lint-shell, check-assets, security, build, reproducible-build check, Debian package check (needs Docker)
 ```
 
 Each individual task, and the order `mise run verify` runs them in, is listed in [docs/development/testing.md](docs/development/testing.md).
