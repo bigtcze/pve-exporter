@@ -70,7 +70,7 @@ Without `Sys.Audit` on `/nodes/{node}`, Proxmox still lists the node but omits i
 
 Use this path on Debian or a Debian-based system with amd64, arm64 or armhf. The package installs the binary, the unit, the service account and the configuration skeleton. It does not install the SMART script, which is in [hardware.md](hardware.md#smart).
 
-Complete [step 1](#1-create-a-proxmox-user-and-api-token) first, because the configuration needs the token. Releases from the first one after v1.17.0 attach the `.deb` files. v1.17.0 and earlier have no `.deb` files, so the download fails with HTTP 404 for those tags.
+Complete [step 1](#1-create-a-proxmox-user-and-api-token) first, because the configuration needs the token. Releases from the first one after v1.17.0 attach the `.deb` files. v1.17.0 and earlier have no `.deb` files, so the download fails with HTTP 404 for those tags, and also with an empty `release` while v1.17.0 is the latest release. Until a newer release is published, use the manual steps from [step 2](#2-install-the-binary-and-service-account).
 
 The block downloads the package for this host and `checksums.txt` from the same release, verifies the SHA-256, and installs only if the check passes. Set `release` to a tag, such as `vX.Y.Z`, to install that release. Leave it empty to install the latest release. The block runs in a subshell, so a failed download or checksum stops it before `apt` runs, and it does not change the directory or traps of your shell.
 
@@ -397,7 +397,7 @@ sudo rm -rf /etc/systemd/system/pve-exporter.service.d
 sudo systemctl daemon-reload
 ```
 
-Then run the other optional blocks below as needed: configuration and backups (this removes `/etc/pve-exporter` and `/var/backups/pve-exporter`), the SMART job (this removes `/var/lib/pve-exporter`, if you installed the SMART collector), the service account and the Proxmox token.
+Then run the other optional blocks below as needed: configuration and backups (this removes `/etc/pve-exporter`, `/var/backups/pve-exporter` and `/root/pve-exporter-migration`), the SMART job (this removes `/var/lib/pve-exporter`, if you installed the SMART collector), the service account and the Proxmox token.
 
 ### Service Cleanup
 
@@ -419,11 +419,12 @@ systemctl status pve-exporter --no-pager || true
 
 ### Optional: Configuration and Backups
 
-The configuration in `/etc/pve-exporter` contains the Proxmox token secret or password. Deleting it cannot be undone, so keep a copy first if you may reinstall. The backups in `/var/backups/pve-exporter` (see [update.md](update.md#before-updating)) also contain that secret and a binary.
+The configuration in `/etc/pve-exporter` contains the Proxmox token secret or password. Deleting it cannot be undone, so keep a copy first if you may reinstall. The backups in `/var/backups/pve-exporter` (see [update.md](update.md#before-updating)) also contain that secret and, for a manual installation, a binary. `/root/pve-exporter-migration` exists only if you followed [Migrate a Manual Installation](#migrate-a-manual-installation), and it contains the secret too.
 
 ```bash
 sudo rm -rf /etc/pve-exporter
 sudo rm -rf /var/backups/pve-exporter
+sudo rm -rf /root/pve-exporter-migration
 ```
 
 ### Optional: SMART Job

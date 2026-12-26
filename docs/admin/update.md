@@ -108,10 +108,10 @@ The backup is moved into place only after the copies succeed, so an interrupted 
 If a backup for this version already exists and the configuration has changed since, move the old backup aside inside the root-only directory, then run the block again. Keep the old copy until the new one is verified:
 
 ```bash
-sudo mv -T /var/backups/pve-exporter/v1.16.0 /var/backups/pve-exporter/v1.16.0.old
+sudo mv -T /var/backups/pve-exporter/vX.Y.Z /var/backups/pve-exporter/vX.Y.Z.old
 ```
 
-`mv -T` fails if the `.old` name is already a non-empty directory; then pick another suffix. Substitute your version for `v1.16.0`. A backup that still matches the installation can simply be kept.
+`mv -T` fails if the `.old` name is already a non-empty directory; then pick another suffix. Replace `vX.Y.Z` with your version. A backup that still matches the installation can simply be kept.
 
 ## Self-Update
 
@@ -133,7 +133,7 @@ After replacement, self-update makes a best-effort `systemctl restart pve-export
 
 ## Manual Update
 
-Use this for ARMv7, when self-update is unavailable, or to install a specific release. The block selects the asset from `uname -m`, as [install.md](install.md) does. Set `release` to a published tag, such as `v1.16.0`, to install that release. Leave it empty to install the latest release. Either way, the binary and `checksums.txt` come from the same release.
+Use this for ARMv7, when self-update is unavailable, or to install a specific release. The block selects the asset from `uname -m`, as [install.md](install.md) does. Set `release` to a published tag in the form `vX.Y.Z` to install that release. Leave it empty to install the latest release. Either way, the binary and `checksums.txt` come from the same release.
 
 The block verifies SHA256 before installing. It installs to a temporary sibling and renames it into place, so the running executable's inode is not overwritten. A failed download or checksum leaves the installed binary unchanged. If `/usr/local/bin/pve-exporter` is a symlink, the install replaces the link itself, not its target.
 
@@ -174,17 +174,17 @@ To verify the release's provenance, or to rebuild it locally, see [Verifying Rel
 
 ## Verify the Running Version
 
-Run these after either update method and after a rollback. Check the service state, the journal, and the version the running process reports:
+Run these after any update, including a package upgrade, and after a rollback. Replace `vX.Y.Z` with the release you intend to run. Check the service state, the journal, and the version the running process reports:
 
 ```bash
 sudo systemctl is-active pve-exporter
 sudo systemctl status pve-exporter --no-pager
 sudo journalctl -u pve-exporter -n 50 --no-pager
-expected=v1.16.0
+expected=vX.Y.Z
 curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://localhost:9221/metrics | grep '^pve_exporter_build_info{' | grep -F "version=\"$expected\""
 ```
 
-Set `expected` to the release you intend to run. The `curl` line retries briefly, because a service that has just restarted may not yet listen on the port. If the listen address or metrics path changed in `config.yml`, change the URL.
+The `curl` line retries briefly, because a service that has just restarted may not yet listen on the port. If the listen address or metrics path changed in `config.yml`, change the URL.
 
 Expect `active`, a `starting pve-exporter` line from the latest start in the journal, and a `version` label that matches the intended release. `pve_exporter_build_info` is emitted before the Proxmox API is contacted, so the version normally appears even when the API fails fast. `pve_exporter_up` is a separate check that reports whether the API is reachable. `pve_exporter_build_info` needs v1.13.0 or later. For an older release, read the version from the `Starting pve-exporter` journal line or the root page.
 
@@ -192,13 +192,25 @@ If the API hangs, the scrape can run past the server's 60-second write limit, an
 
 `-version` reports the binary on disk, not necessarily the version still running in the service. If `systemctl is-active` is not `active`, or the `version` label is wrong, read the journal, then restart once with `sudo systemctl restart pve-exporter` and check again. If it still fails, [roll back](#roll-back).
 
+## Metric Changes After v1.17.0
+
+Releases after v1.17.0 change the values or presence of these series. Names, labels and types stay the same. Review alerts and queries that use them before you update from v1.17.0 or earlier:
+
+- **`pve_replication_status`** now reports the job state. In v1.17.0 and earlier it was always 1, so an alert on `pve_replication_status == 0` can now fire for the first time.
+- **`pve_replication_last_sync_timestamp` and `pve_replication_duration_seconds`** now carry real values. In v1.17.0 and earlier the timestamp was never emitted and the duration was always 0. Both are absent for a job that has never run.
+- **All `pve_replication_*` series** of a job are absent when its state cannot be read, for example when its node is offline or the cluster has no quorum. See [Replication Metrics](../reference/metrics.md#replication-metrics).
+- **`pve_vm_disk_read_bytes_total` and `pve_vm_disk_write_bytes_total`** are absent for a stopped VM, a failed status request or a status response without these fields, where they used to be 0. Use `pve_vm_status` to find stopped VMs.
+- **SMART series** change as described in the next section.
+
+The **CPU IOWait / Idle** dashboard panel was also corrected; see [Known Panel Limitation](grafana.md#known-panel-limitation).
+
 ## SMART Script After v1.17.0
 
 Releases after v1.17.0 change how the SMART script reports health and the ATA temperature fallback. A binary update does not change `/usr/local/bin/pve-smart-collector.sh`, so reinstall the script from the same release after the exporter update. Skip this if you do not run the SMART collector. The [backup](#before-updating) holds the binary and configuration, not the script.
 
 Order matters:
 
-1. Update the exporter with [Self-Update](#self-update) or [Manual Update](#manual-update), then run [Verify the Running Version](#verify-the-running-version).
+1. Update the exporter with [Self-Update](#self-update), [Manual Update](#manual-update) or the [Debian Package](#debian-package), then run [Verify the Running Version](#verify-the-running-version).
 2. Reinstall the script from the same release, as in [Get the Script](hardware.md#get-the-script) and [Install](hardware.md#install).
 
 An exporter of v1.17.0 or earlier reads a missing `healthy` as 0. With the new script, it would report such a disk as failing, so the exporter must be updated first. The new exporter with the old script still reports health 1 for a disk without a pass/fail result. Until the script is reinstalled, though, the old script's attribute 194 fallback can write a raw 0 as the temperature, and the exporter now exports that as 0 °C.
@@ -215,12 +227,14 @@ After the update, these series change:
 
 If the SMART script from a release after v1.17.0 is installed and the target is v1.17.0 or earlier, put the older script back first, as described in [SMART Script After v1.17.0](#smart-script-after-v1170).
 
-Roll back from the [backup](#before-updating) you made before the update. Replace the directory name with the version you saved. The block installs the saved binary with the same staged sibling and atomic rename as the manual update.
+For a package install, use [Roll Back a Package Install](#roll-back-a-package-install) instead of the binary steps here.
+
+Roll back from the [backup](#before-updating) you made before the update. Replace `vX.Y.Z` with the version you saved. The block installs the saved binary with the same staged sibling and atomic rename as the manual update.
 
 ```bash
 (
   set -euo pipefail
-  backup=/var/backups/pve-exporter/v1.16.0
+  backup=/var/backups/pve-exporter/vX.Y.Z
   staged=""
   trap 'if [ -n "$staged" ]; then sudo rm -f "$staged"; fi' EXIT
 
@@ -239,13 +253,13 @@ Roll back from the [backup](#before-updating) you made before the update. Replac
 Restore the configuration only if it changed after the backup. Compare the whole directory first, because it can hold more than `config.yml`, such as `pve-root-ca.pem`. Use `diff -rq`, which lists the differing files without printing their contents, so secrets stay off the screen. It exits with status 1 when files differ, so run it on its own line:
 
 ```bash
-sudo diff -rq /etc/pve-exporter /var/backups/pve-exporter/v1.16.0/pve-exporter-config
+sudo diff -rq /etc/pve-exporter /var/backups/pve-exporter/vX.Y.Z/pve-exporter-config
 ```
 
 For each file that differs, including a file that exists only in the backup, copy the backup version back. `cp -a` keeps the owner, group and mode saved in the backup. For example, for `config.yml`:
 
 ```bash
-sudo cp -a /var/backups/pve-exporter/v1.16.0/pve-exporter-config/config.yml /etc/pve-exporter/config.yml
+sudo cp -a /var/backups/pve-exporter/vX.Y.Z/pve-exporter-config/config.yml /etc/pve-exporter/config.yml
 ```
 
 If the account was removed and created again since the backup, the restored file can have the wrong group. Set the group again as described in [Optional: Service Account](install.md#optional-service-account).

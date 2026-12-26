@@ -108,7 +108,7 @@ Compatibility: this document describes current behaviour. The two security-relev
 
 ### 11. Release artifacts and build pipeline
 
-- Release binaries are built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and fixed build metadata by `scripts/build-release.sh`. `scripts/check-reproducible.sh` compares two independent builds of committed HEAD. Releases from v1.15.0 are attested with `actions/attest-build-provenance`, and v1.17.0 also publishes a provenance bundle.
+- Release binaries are built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and fixed build metadata by `scripts/build-release.sh`. `scripts/check-reproducible.sh` compares two independent builds of committed HEAD. Releases from v1.15.0 are attested with `actions/attest-build-provenance`, and releases from v1.17.0 also publish a provenance bundle.
 - Workflow permissions are read-only by default. The `build` job is read-only; the `release` job, which runs only for `v*` tags, requests `contents: write`, `id-token: write`, `attestations: write` and `actions: read` (to confirm the tagged commit's `required` CI run) for release creation and attestation. Third-party actions are pinned to full commit SHAs. Dependency vulnerabilities are checked with `govulncheck` (CI `security` job); static analysis with `gosec`; secret leakage with `gitleaks`.
 - **Residual risk:** tags are annotated but **not GPG-signed**. Releases before v1.15.0 (including v1.14.4) have no attestation, and they predate the static reproducible build script (`scripts/build-release.sh`, first in v1.15.0). The v1.14.4 amd64 binary is dynamically linked, so a rebuild does not match its published checksums.
 
