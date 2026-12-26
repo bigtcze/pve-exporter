@@ -106,7 +106,7 @@ If `pve_exporter_up 0` appears, authentication or node discovery failed, and the
 
 ## Prometheus and Grafana
 
-Add this scrape job to Prometheus, replacing the target with the exporter host:
+For one exporter, add this scrape job to Prometheus, replacing the target with the exporter host:
 
 ```yaml
 scrape_configs:
@@ -117,9 +117,9 @@ scrape_configs:
     scrape_timeout: 10s
 ```
 
-[docs/admin/prometheus.md](docs/admin/prometheus.md) explains the timeouts. A longer example with labels is in [examples/prometheus.yml](examples/prometheus.yml).
+For a multi-node cluster, use one full exporter in the `proxmox` job and the other nodes in a `proxmox-local` job, which drops the API data. Otherwise cluster series are counted once per exporter. [examples/prometheus.yml](examples/prometheus.yml) has both jobs, and [docs/admin/prometheus.md](docs/admin/prometheus.md) explains them, the timeouts and how to verify the scrape.
 
-To add the dashboard, import [Grafana.com dashboard 24550](https://grafana.com/grafana/dashboards/24550), or import [grafana/pve-exporter.json](grafana/pve-exporter.json). See [docs/admin/grafana.md](docs/admin/grafana.md).
+To add the dashboard, import [Grafana.com dashboard 24550](https://grafana.com/grafana/dashboards/24550) or [grafana/pve-exporter.json](grafana/pve-exporter.json). Then select your Prometheus data source in the dashboard's Data Source variable, which decides the queries. [docs/admin/grafana.md](docs/admin/grafana.md) covers the import, the Node variable and how to check that panels show real data.
 
 ## Updating
 
@@ -133,8 +133,8 @@ Save a backup of the binary and configuration first. Then update with `sudo /usr
 | Choose a single-host, per-node or remote deployment | [docs/admin/install.md](docs/admin/install.md#choose-where-to-run-the-exporter) |
 | Configure YAML, environment variables, endpoint exposure and TLS | [docs/admin/configuration.md](docs/admin/configuration.md) |
 | Enable the optional sensors and SMART collectors | [docs/admin/hardware.md](docs/admin/hardware.md) |
-| Add the Prometheus scrape job | [docs/admin/prometheus.md](docs/admin/prometheus.md) |
-| Import the Grafana dashboard | [docs/admin/grafana.md](docs/admin/grafana.md) |
+| Add the Prometheus scrape job, for one target or several nodes without duplicates | [docs/admin/prometheus.md](docs/admin/prometheus.md) |
+| Import the Grafana dashboard, select the data source, set variables and verify data | [docs/admin/grafana.md](docs/admin/grafana.md) |
 | Update, roll back or verify the running version | [docs/admin/update.md](docs/admin/update.md) |
 | Remove the service, configuration or hardware job | [docs/admin/install.md#removal](docs/admin/install.md#removal) |
 | Verify release artifacts | [docs/development/release.md](docs/development/release.md) |
