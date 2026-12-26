@@ -37,6 +37,10 @@ git ls-files -z '*.sh' | xargs -0 shellcheck || status=1
 exit "$status"
 """
 
+[tasks.fuzz]
+description = "Actively fuzz every Fuzz target (FUZZTIME or first argument per target, default 60s); not part of verify"
+run = "scripts/fuzz.sh"
+
 [tasks.check-assets]
 description = "Validate Prometheus config and exposition with pinned promtool, and the Grafana dashboard PromQL contract"
 run = """

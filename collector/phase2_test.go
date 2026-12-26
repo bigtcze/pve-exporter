@@ -56,14 +56,22 @@ func metricValue(metrics []prometheus.Metric, name string, labels map[string]str
 	return 0, false
 }
 
+// collectMetrics runs the collector on the calling goroutine (so a panic is
+// attributed to the test) while a second goroutine drains the channel, so an
+// input that emits more than the buffer size cannot deadlock.
 func collectMetrics(run func(chan<- prometheus.Metric)) []prometheus.Metric {
 	ch := make(chan prometheus.Metric, 2048)
+	var metrics []prometheus.Metric
+	drained := make(chan struct{})
+	go func() {
+		for metric := range ch {
+			metrics = append(metrics, metric)
+		}
+		close(drained)
+	}()
 	run(ch)
 	close(ch)
-	metrics := make([]prometheus.Metric, 0, len(ch))
-	for metric := range ch {
-		metrics = append(metrics, metric)
-	}
+	<-drained
 	return metrics
 }
 
