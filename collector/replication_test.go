@@ -60,7 +60,8 @@ func TestReplicationMetricsFromNodeState(t *testing.T) {
 	c := apiTestCollector(t, server, &config.ProxmoxConfig{TokenID: "user@pam!metrics", TokenSecret: "secret"})
 	c.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
-	nodes := []string{"pve1", "pve2", "pve3"}
+	// pve3 comes first, so a loop that stops at its error would leave pve1 and pve2 unemitted.
+	nodes := []string{"pve3", "pve1", "pve2"}
 	err := testutil.CollectAndCompare(prometheus.CollectorFunc(func(ch chan<- prometheus.Metric) {
 		c.collectReplicationMetrics(ch, nodes)
 	}), strings.NewReader(`
@@ -142,21 +143,23 @@ func TestReplicationMetricsSkipPerNodeRequests(t *testing.T) {
 }
 
 func TestReplicationSkipsOfflineNodeThroughCollect(t *testing.T) {
-	var offlineRequests, onlineRequests atomic.Int32
+	var offlineRequests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes":
-			_, _ = io.WriteString(w, `{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"offline"}]}`)
+			// pve3 has no status field: it must still be queried.
+			_, _ = io.WriteString(w, `{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"offline"},{"node":"pve3"}]}`)
 		case "/api2/json/cluster/status":
-			_, _ = io.WriteString(w, `{"data":[{"type":"cluster","name":"pve-cluster","quorate":1,"nodes":2}]}`)
+			_, _ = io.WriteString(w, `{"data":[{"type":"cluster","name":"pve-cluster","quorate":1,"nodes":3}]}`)
 		case "/api2/json/cluster/replication":
-			_, _ = io.WriteString(w, `{"data":[{"id":"100-0","type":"local","guest":100,"jobnum":0,"target":"pve2","schedule":"*/15"}]}`)
+			_, _ = io.WriteString(w, `{"data":[{"id":"100-0","type":"local","guest":100,"jobnum":0,"target":"pve2","schedule":"*/15"},{"id":"101-0","type":"local","guest":101,"jobnum":0,"target":"pve1","schedule":"*/15"},{"id":"102-0","type":"local","guest":102,"jobnum":0,"target":"pve1","schedule":"*/15"}]}`)
 		case "/api2/json/nodes/pve1/replication":
-			onlineRequests.Add(1)
 			_, _ = io.WriteString(w, `{"data":[{"id":"100-0","type":"local","guest":100,"jobnum":0,"target":"pve2","schedule":"*/15","vmtype":"qemu","next_sync":1710000900,"last_sync":1710000000,"last_try":1710000000,"fail_count":0,"duration":45.5}]}`)
 		case "/api2/json/nodes/pve2/replication":
 			offlineRequests.Add(1)
 			_, _ = io.WriteString(w, `{"data":[{"id":"101-0","type":"local","guest":101,"jobnum":0,"target":"pve1","schedule":"*/15","vmtype":"qemu","next_sync":1710000900,"last_sync":1710000000,"last_try":1710000000,"fail_count":0,"duration":45.5}]}`)
+		case "/api2/json/nodes/pve3/replication":
+			_, _ = io.WriteString(w, `{"data":[{"id":"102-0","type":"local","guest":102,"jobnum":0,"target":"pve1","schedule":"*/15","vmtype":"qemu","next_sync":1710000900,"last_sync":1710000000,"last_try":1710000000,"fail_count":0,"duration":45.5}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -171,8 +174,10 @@ func TestReplicationSkipsOfflineNodeThroughCollect(t *testing.T) {
 	t.Cleanup(func() { sensorsCommand = origSensors })
 
 	metrics := gatherMetrics(t, c)
-	if got, ok := findMetricValue(metrics, "pve_replication_status", map[string]string{"job": "100-0"}); !ok || got != 1 {
-		t.Errorf("online node job 100-0 status = %v, found %v; want 1", got, ok)
+	for _, job := range []string{"100-0", "102-0"} {
+		if got, ok := findMetricValue(metrics, "pve_replication_status", map[string]string{"job": job}); !ok || got != 1 {
+			t.Errorf("job %s status = %v, found %v; want 1", job, got, ok)
+		}
 	}
 	if got, ok := findMetricValue(metrics, "pve_replication_status", map[string]string{"job": "101-0"}); ok {
 		t.Errorf("offline node job 101-0 emitted status %v; want omitted", got)
@@ -180,7 +185,11 @@ func TestReplicationSkipsOfflineNodeThroughCollect(t *testing.T) {
 	if got := offlineRequests.Load(); got != 0 {
 		t.Errorf("made %d replication requests to the offline node, want 0", got)
 	}
-	if got := onlineRequests.Load(); got != 1 {
-		t.Errorf("made %d replication requests to the online node, want 1", got)
+}
+
+// Without a cluster entry the node is standalone, so it has no quorum requirement.
+func TestClusterHasQuorumWithoutClusterEntry(t *testing.T) {
+	if !clusterHasQuorum(clusterStatusResponse{Data: []clusterStatusEntry{{Type: "node", Name: "pve1", Online: 1}}}) {
+		t.Fatal("status without a cluster entry reports no quorum, want quorum")
 	}
 }
