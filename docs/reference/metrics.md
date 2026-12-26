@@ -91,13 +91,10 @@ Missing versus zero:
 
 - If the `/nodes/{node}/qemu` list request fails, all VM series for that node are omitted, not only the ones fed by the status request.
 - The list entry (`/nodes/{node}/qemu`) gives status, uptime, CPU, memory, disk size and network counters for every listed VM. A stopped VM has status `0`, and its uptime, CPU and memory values are as the API returns them. The list has no disk I/O counters.
-- The status request (`/status/current`) is made only for running VMs. Balloon, free and host memory, HA, PID, PSI, disk I/O, block and NIC metrics need it. For a stopped VM, or a running VM whose status request fails, these series are omitted.
-- The disk I/O counters are omitted for a stopped VM, and for a running VM whose status request fails or cannot be decoded.
-- If the status response has no `diskread` or `diskwrite` field, the matching counter is omitted. Proxmox sets these fields only in the QMP block statistics callback, so they are absent if QMP times out or the VM stops between the list and status requests.
-- An explicit `0` in the status response is emitted as `0`. It is a value the API reported.
-- Omitting the counters avoids a false counter reset. A `0` for a missing value would look like a reset to `rate()` and `increase()`.
+- The status request (`/status/current`) is made only for running VMs. Balloon, free and host memory, HA, PID, PSI, disk I/O, block and NIC metrics need it. For a stopped VM, or a running VM whose status request fails or cannot be decoded, these series are omitted.
+- If the status response has no `diskread` or `diskwrite` field, the matching disk I/O counter is omitted. This happens when QEMU does not answer the block statistics query, or when the VM stops between the list and status requests. A `0` for these counters is a value the API reported.
 - Block and NIC series exist only for the devices and interfaces the API returns.
-- A missing numeric field in the status response is decoded as `0` and emitted as `0`, except `diskread` and `diskwrite`, which are omitted when missing. This includes the balloon statistics and `pve_vm_memory_free_bytes`: a guest whose balloon driver does not report them shows `0`, which is not a measurement.
+- Any other missing numeric field in the status response is decoded as `0` and emitted as `0`. This includes the balloon statistics and `pve_vm_memory_free_bytes`: a guest whose balloon driver does not report them shows `0`, which is not a measurement.
 - `pve_vm_balloon_bytes` is the current balloon size from the API field `balloon`, normally the same value as `pve_vm_balloon_actual_bytes`. It is not a target.
 - PSI values are the kernel `avg10` numbers: percent (0-100) of time stalled, averaged over 10 seconds. A missing PSI field is emitted as `0`.
 
