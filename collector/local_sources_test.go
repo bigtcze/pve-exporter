@@ -18,14 +18,14 @@ import (
 
 // newLocalCollector builds a collector without any Proxmox connection, for
 // tests of local-host sources only.
-func newLocalCollector(t *testing.T) *ProxmoxCollector {
+func newLocalCollector(t testing.TB) *ProxmoxCollector {
 	t.Helper()
 	cfg := &config.ProxmoxConfig{Host: "localhost", Port: 8006, Timeout: time.Second}
 	return NewProxmoxCollector(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // overrideString sets a package-level path for the test duration.
-func overrideString(t *testing.T, target *string, value string) {
+func overrideString(t testing.TB, target *string, value string) {
 	t.Helper()
 	orig := *target
 	*target = value
@@ -166,7 +166,7 @@ const smartFixture = `{
 
 // setSmartPaths points the SMART file and the proc mount point (which holds
 // diskstats) at fixtures. Pass a non-existent procDir to simulate no /proc.
-func setSmartPaths(t *testing.T, smartPath, procDir string) {
+func setSmartPaths(t testing.TB, smartPath, procDir string) {
 	t.Helper()
 	overrideString(t, &smartDataPath, smartPath)
 	overrideString(t, &procMountPoint, procDir)
