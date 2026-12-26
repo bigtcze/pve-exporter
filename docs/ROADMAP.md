@@ -12,7 +12,6 @@ pve-exporter is in **maintenance mode**. This page describes what the maintainer
 ## Known Limitations
 
 - **ARMv7 self-update.** `-selfupdate` looks for the asset `pve-exporter-linux-arm`, but the release publishes `pve-exporter-linux-armv7`. ARMv7 hosts must update manually, as documented in [docs/admin/update.md](admin/update.md). This is a documented limitation, not yet fixed.
-- **Replication status.** The exporter reads only job configuration, so replication failures are not visible. See [Replication Metrics](reference/metrics.md#replication-metrics) and [issue #83](https://github.com/bigtcze/pve-exporter/issues/83).
 - **VM disk I/O zeros.** `pve_vm_disk_read_bytes_total` and `pve_vm_disk_write_bytes_total` are `0` for a stopped VM or a failed status request, not measured values. See [VM Metrics](reference/metrics.md#vm-metrics-qemu) and [issue #86](https://github.com/bigtcze/pve-exporter/issues/86).
 - **Idle CPU metric.** `pve_node_idle` is cumulative idle seconds, not a ratio, although its HELP text says "ratio". See [Idle Time Is Not a Ratio](reference/metrics.md#idle-time-is-not-a-ratio) and [issue #84](https://github.com/bigtcze/pve-exporter/issues/84).
 

@@ -1,5 +1,7 @@
 package collector
 
+import "encoding/json"
+
 // Node API responses
 
 type nodesListResponse struct {
@@ -200,14 +202,16 @@ type replicationResponse struct {
 	Data []replicationEntry `json:"data"`
 }
 
+// replicationEntry is a job from /cluster/replication (configuration only) or from
+// /nodes/{node}/replication (configuration and state). Pointers mark fields that
+// the API omits, so an omitted value is never read as an observed zero.
 type replicationEntry struct {
-	ID        string  `json:"id"`
-	Guest     int64   `json:"guest"`
-	JobNum    int     `json:"jobnum"`
-	LastSync  int64   `json:"last_sync"`
-	Duration  float64 `json:"duration"`
-	FailCount int     `json:"fail_count"`
-	Error     string  `json:"error"`
+	ID        string      `json:"id"`
+	Guest     json.Number `json:"guest"`
+	LastSync  int64       `json:"last_sync"`
+	Duration  *float64    `json:"duration"`
+	FailCount *int        `json:"fail_count"`
+	Error     string      `json:"error"`
 }
 
 type certificatesResponse struct {
@@ -269,7 +273,8 @@ type taskLogLine struct {
 
 type nodesOnlyResponse struct {
 	Data []struct {
-		Node string `json:"node"`
+		Node   string `json:"node"`
+		Status string `json:"status"`
 	} `json:"data"`
 }
 

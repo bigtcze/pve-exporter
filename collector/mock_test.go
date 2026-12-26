@@ -66,6 +66,10 @@ func testNodeFixture(parts []string) string {
 		if len(parts) == 2 {
 			return "testdata/tasks.json"
 		}
+	case "replication":
+		if len(parts) == 2 {
+			return "testdata/node_replication.json"
+		}
 	case "disks":
 		if len(parts) >= 3 && parts[2] == "zfs" {
 			return "testdata/zfs.json"

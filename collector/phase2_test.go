@@ -276,7 +276,7 @@ func TestInternalFailuresAreLogged(t *testing.T) {
 	c.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
 	_ = collectMetrics(func(ch chan<- prometheus.Metric) { c.collectResourceMetrics(ch, "node1", "qemu") })
-	_ = collectMetrics(c.collectReplicationMetrics)
+	_ = collectMetrics(func(ch chan<- prometheus.Metric) { c.collectReplicationMetrics(ch, []string{"node1"}) })
 	_ = collectMetrics(func(ch chan<- prometheus.Metric) { c.collectZFSPoolMetricsWithNodes(ch, []string{"node1"}) })
 	backups := make(map[string]int64)
 	var mu sync.Mutex
