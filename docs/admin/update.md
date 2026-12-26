@@ -198,8 +198,8 @@ Releases after v1.17.0 change the values or presence of these series. Names, lab
 
 - **`pve_replication_status`** now reports the job state. In v1.17.0 and earlier it was always 1, so an alert on `pve_replication_status == 0` can now fire for the first time.
 - **`pve_replication_last_sync_timestamp` and `pve_replication_duration_seconds`** now carry real values. In v1.17.0 and earlier the timestamp was never emitted and the duration was always 0. Both are absent for a job that has never run.
-- **All `pve_replication_*` series** of a job are absent when its state cannot be read, for example when its node is offline. See [Replication Metrics](../reference/metrics.md#replication-metrics).
-- **`pve_vm_disk_read_bytes_total` and `pve_vm_disk_write_bytes_total`** are absent for a stopped VM or a failed status request, where they used to be 0. Use `pve_vm_status` to find stopped VMs.
+- **All `pve_replication_*` series** of a job are absent when its state cannot be read, for example when its node is offline or the cluster has no quorum. See [Replication Metrics](../reference/metrics.md#replication-metrics).
+- **`pve_vm_disk_read_bytes_total` and `pve_vm_disk_write_bytes_total`** are absent for a stopped VM, a failed status request or a status response without these fields, where they used to be 0. Use `pve_vm_status` to find stopped VMs.
 - **SMART series** change as described in the next section.
 
 The **CPU IOWait / Idle** dashboard panel was also corrected; see [Known Panel Limitation](grafana.md#known-panel-limitation).
