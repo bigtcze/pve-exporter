@@ -1,16 +1,48 @@
+# Example Prometheus scrape configuration for pve-exporter.
+# Two jobs for one cluster: "proxmox" (one full exporter) and "proxmox-local"
+# (the other nodes' exporters, with API families dropped).
+# Explained in docs/admin/prometheus.md. Check an edited file with:
+#   promtool check config <file>
+
 scrape_configs:
+  # Full exporter: returns the API data of the whole cluster, plus its own host's
+  # local data. Keep exactly one full exporter per cluster.
   - job_name: 'proxmox'
     static_configs:
-      - targets: ['pve-exporter:9221']
+      # Replace with the host:port of the full exporter.
+      - targets: ['pve1:9221']
         labels:
           environment: 'production'
           datacenter: 'dc1'
-    
     scrape_interval: 30s
     scrape_timeout: 10s
-    
-    # Optional: Add relabeling
     relabel_configs:
+      # Set instance to the host name without the port, for example "pve1".
+      - source_labels: [__address__]
+        target_label: instance
+        regex: '([^:]+)(?::\d+)?'
+        replacement: '$1'
+
+  # Other nodes of the same cluster: keep only their local data. Their API data
+  # is a duplicate of the full exporter's, so it is dropped at scrape time.
+  # Single-target setup: delete this whole job.
+  - job_name: 'proxmox-local'
+    static_configs:
+      # Replace with the other nodes' exporters. Use host:port for each.
+      - targets: ['pve2:9221', 'pve3:9221']
+        labels:
+          environment: 'production'
+          datacenter: 'dc1'
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    metric_relabel_configs:
+      # Drop the API families. pve_exporter_*, pve_disk_*, pve_sensor_* and
+      # pve_zfs_arc_* are kept, so each node's local data stays.
+      - source_labels: [__name__]
+        regex: 'pve_(cluster|ha|node|vm|lxc|storage|zfs_pool|replication|certificate)_.*'
+        action: drop
+    relabel_configs:
+      # Same instance relabeling as the "proxmox" job, so both jobs match.
       - source_labels: [__address__]
         target_label: instance
         regex: '([^:]+)(?::\d+)?'

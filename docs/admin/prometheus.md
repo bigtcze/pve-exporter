@@ -1,6 +1,10 @@
 # Prometheus Scrape Job
 
-Add a scrape job to Prometheus, replacing the target with the exporter host:
+This page covers the scrape configuration. The metric names are in [metrics.md](../reference/metrics.md), and the dashboard is in [grafana.md](grafana.md).
+
+## Single Target
+
+If the exporter is the only target, or you only have one Proxmox host, add one job. Replace the target with the exporter host:
 
 ```yaml
 scrape_configs:
@@ -11,7 +15,26 @@ scrape_configs:
     scrape_timeout: 10s
 ```
 
-An example with target labels and relabeling is in [`examples/prometheus.yml`](../../examples/prometheus.yml). The scrape timeout covers the whole collection; `proxmox.timeout` applies to individual API requests. Check scrape duration when choosing the scrape timeout.
+This is the complete minimum. It has no labels and no relabeling.
+
+## Example File
+
+[`examples/prometheus.yml`](../../examples/prometheus.yml) is a complete file for a multi-node cluster. It has two jobs:
+
+- `proxmox` scrapes the one full exporter. It sets `environment` and `datacenter` target labels.
+- `proxmox-local` scrapes the other nodes' exporters. It drops the API families at scrape time (see [below](#one-full-exporter-and-local-only-exporters)). It is the same job used in the examples on this page.
+
+Both jobs relabel `instance` to the host name without the port, for example `pve1` instead of `pve1:9221`. Both use the same intervals and timeouts. For a single target, delete the `proxmox-local` job.
+
+The inline snippets on this page are shorter than the file. They leave out the target labels and the `instance` relabeling. The file is the one to start from for a multi-node setup.
+
+To check an edited configuration before reloading Prometheus, run:
+
+```bash
+promtool check config prometheus.yml
+```
+
+The scrape timeout covers the whole collection; `proxmox.timeout` applies to individual API requests. Check scrape duration when choosing the scrape timeout.
 
 ## One Full Exporter and Local-Only Exporters
 
@@ -44,6 +67,21 @@ scrape_configs:
 - Dropping happens in Prometheus, after the scrape. Each exporter still queries the whole cluster API on every scrape, so the exporter load does not go down.
 - Cluster data depends on the full exporter. If `pve1:9221` is down, the `proxmox` job stops returning cluster and guest data, and the `proxmox-local` job does not replace it.
 - Do not remove ACLs from the other exporters to avoid the duplication. Without `Sys.Audit` on a node, its uptime, CPU and memory series read `0`, and those zeros are not measurements. See [ACL scope](install.md#acl-scope).
+
+### Verify the Scrape
+
+Check the two signals separately:
+
+- `up{job="proxmox"}` is 1 when Prometheus can reach the exporter. It does not show that the Proxmox API works.
+- `pve_exporter_up` is 1 when the exporter authenticated and discovered the nodes. It is 0 when authentication or node discovery failed, and the exporter then skips the resource metrics. See [Exporter Metrics](../reference/metrics.md#exporter-metrics).
+
+To check for duplicate cluster data, run this query. Within one cluster it should return nothing:
+
+```promql
+count by (node) (pve_node_up) > 1
+```
+
+A result means that the same node name is reported by more than one exporter, so a second full exporter is probably scraped. The query also matches same-named nodes in different clusters, so check the result against your layout before removing a job.
 
 ### Remote Exporter
 
