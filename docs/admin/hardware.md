@@ -109,9 +109,16 @@ pve_exporter_up{job=~"proxmox|proxmox-local"} == 1 unless on (instance) pve_disk
 
 ## Missing or Unavailable Inputs
 
-For the local collectors, the exporter does not write zeros for data it could not read; a missing series means the input was unavailable. API data can read 0 when a request or permission fails. See [Metrics](../reference/metrics.md) and [ACL scope](install.md#acl-scope).
+A local collector omits its series when its input is missing, unreadable or invalid. A stale SMART file also omits its series. API data is different: it can read 0 when a request or permission fails. See [Metrics](../reference/metrics.md) and [ACL scope](install.md#acl-scope).
 
-| Input | Condition | What the exporter does | Journal |
+SMART has per-field exceptions. Some values are defaults, not measurements: the script writes health 1 when the drive reports no pass/fail field, and the exporter reports NVMe percentage used as 0 when the field is absent from `smart.json`, as when the health log cannot be read. See [Disk SMART](../reference/metrics.md#disk-smart).
+
+- `healthy` comes from `smart_status.passed`, the drive's overall health assessment, not a self-test result.
+- `pve_disk_percentage_used` is exported for every NVMe disk in `smart.json`; a disk that `smartctl` cannot open has no series. A 0 can be a real value, such as on a new drive, and the metric alone does not show whether the health log was unreadable.
+- When the health log is absent, the script does not take temperature or power-on hours from it. Those series then appear only if another field supplies the value: `temperature`, `power_on_time`, or ATA attribute 194.
+- Temperature, power-on hours, written bytes and available spare are exported only when positive. A real 0, such as an exhausted available spare, also removes the series.
+
+| Input | Condition | What the exporter does | Exporter journal |
 |-------|-----------|------------------------|---------|
 | API | Authentication or node discovery fails | Skips all API and local collectors; `pve_exporter_up 0` | Error logged |
 | Sensors | `sensors -j` fails or exits non-zero | Omits all `pve_sensor_*` | None |
@@ -120,15 +127,17 @@ For the local collectors, the exporter does not write zeros for data it could no
 | SMART | File older than 10 minutes | Omits all SMART series | Warning logged |
 | SMART | File unreadable | Omits all SMART series | Error logged |
 | SMART | File is not valid JSON | Omits all SMART series | Error logged |
-| SMART | `smartctl` missing | The script writes a fresh file without disks; the series are absent | None |
-| SMART | `python3` missing | The script writes a fresh file without disks; the series are absent | None |
-| SMART | A disk's output cannot be parsed | The script leaves that disk out; the series are absent | None |
+| SMART | `lsblk`, `smartctl` or `python3` missing | The script exits 0 and writes a fresh file without disks; the series are absent | None |
+| SMART | `flock` missing | The script exits 0 before writing: no `smart.json` is created, and an existing one is not updated, so it goes stale | None if there is no file; a stale warning on each scrape after an existing file is over 10 minutes old |
+| SMART | A disk's output cannot be parsed, or its JSON has no `device` object (for example, `smartctl` cannot open the disk) | The script leaves that disk out; the series are absent | None |
+| SMART | Device opens, but its JSON has no `smart_status.passed` | The disk stays in the file with `healthy` 1, a script default | None |
+| SMART | NVMe device opens, but its JSON has no health log | The file has no `percentage_used` for the disk; the exporter reports `pve_disk_percentage_used` 0, a default | None |
 | Disk I/O | `/proc/diskstats` unreadable | Omits all `pve_disk_*` I/O series | None |
 | Disk I/O | `/proc/diskstats` malformed | Omits all `pve_disk_*` I/O series | Warning logged |
 | ZFS ARC | `arcstats` missing or unreadable | Omits all `pve_zfs_arc_*` series | None |
 
-The SMART script writes a file even when it cannot read every disk. The file being fresh does not mean that every disk is present. Check the series for each disk you expect.
+Script messages, such as `lsblk: command not found`, go to the script's stderr, which cron handles. They do not appear in the exporter journal. The script discards the stderr of `smartctl` and `python3`, so those two print nothing.
 
-`healthy` comes from `smart_status.passed`, the drive's overall health assessment, not a self-test result. If a drive does not report that field, the script writes `healthy` as 1, so a value of 1 does not show that the drive passed its health assessment.
+The SMART script writes a file even when it cannot read every disk. The file being fresh does not mean that every disk is present. Check the series for each disk you expect.
 
 The script calls `smartctl` without `-d`, so disks behind some RAID controllers may not be shown individually.
