@@ -11,6 +11,24 @@ This guide installs the exporter as a systemd service on a Linux host.
 
 The exporter serves plain HTTP on `:9221` with no endpoint authentication. See [Endpoint Exposure, TLS and File Permissions](configuration.md#endpoint-exposure-tls-and-file-permissions) before exposing it.
 
+## Choose Where to Run the Exporter
+
+Every exporter reads the whole cluster through the one `proxmox.host` it is configured with. Its local collectors read only the machine it runs on. Pick the layout before you start, because it decides whether cluster data is counted more than once.
+
+| | Standalone PVE host | Single exporter for a cluster | One exporter per cluster node | Remote exporter |
+|---|---|---|---|---|
+| Where it runs | The standalone PVE node | One node of the cluster | Each cluster node | A separate machine or VM/container |
+| `proxmox.host` | That node | Any node in the cluster | Its own node, so local collection does not depend on other nodes | Any node in the cluster |
+| API data | This host's guests, storage, ZFS pools, backups, certificates, cluster, HA and replication | The whole cluster | The whole cluster, returned once per exporter | The whole cluster |
+| Local data (ARC, disk I/O, sensors, SMART) | This host | The exporter's node only | Each node's own hardware | The remote machine only, not the PVE nodes |
+| Watch for | Nothing to deduplicate: one exporter per standalone host | Local data for one node only; other nodes need their own exporter for hardware | Same cluster data from every exporter; keep one full exporter and drop API families from the others, see [prometheus.md](prometheus.md#one-full-exporter-and-local-only-exporters) | Local data describes the remote machine; a container shares its host's kernel, so do not use it as a substitute for an exporter on the node |
+
+- The API has one host and no failover. If `proxmox.host` cannot be reached or does not authenticate, `pve_exporter_up` is 0 and the resource and local collectors are all skipped. Per-node exporters, even if you want them only for hardware data, each need working API credentials.
+- There is no option to turn off the API collectors or the local collectors. Use Prometheus relabeling to keep only the series you want from each exporter.
+- For SMART and sensors on every node, run a per-node exporter on each node and set up the hardware collectors on that node. See [hardware.md](hardware.md).
+
+The steps below install one exporter. For per-node exporters, repeat them on each node with that node as `proxmox.host`, and use the Prometheus layout in [prometheus.md](prometheus.md#one-full-exporter-and-local-only-exporters).
+
 ## 1. Create a Proxmox User and API Token
 
 Run these as root on a Proxmox VE node. They create a user with no password, a token for it, and grant read-only audit rights to both.
