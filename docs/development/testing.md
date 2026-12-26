@@ -46,7 +46,7 @@ Six `Fuzz*` targets parse untrusted or hardware-supplied input:
 
 The seed inputs run in every `go test` and in required CI, so known edge cases stay covered. Active mutation does not run there. The fuzz targets make no network connections and read no real hardware: the two self-update targets serve responses from memory and never download or replace a binary.
 
-Run all targets locally with `mise run fuzz`, or pass a time per target: `mise run fuzz -- 10s` or `FUZZTIME=10s mise run fuzz`. On a shared machine, limit CPU with `GOMAXPROCS=1`, for example `GOMAXPROCS=1 mise run fuzz -- 10s`. The script ([`scripts/fuzz.sh`](../../scripts/fuzz.sh)) fails if a target does not start or runs no inputs. Use 10 seconds or more per target: on 2026-12-26, a 1-second budget left four of six targets with `executed no inputs`, and the run failed.
+Run all targets locally with `mise run fuzz` (60 seconds per target by default), or pass a time per target: `mise run fuzz -- 10s` or `FUZZTIME=10s mise run fuzz`. On a shared machine, limit CPU with `GOMAXPROCS=1`, for example `GOMAXPROCS=1 mise run fuzz -- 10s`. The script ([`scripts/fuzz.sh`](../../scripts/fuzz.sh)) fails if a target does not start or runs no inputs. Use 10 seconds or more per target: on 2026-12-26, a 1-second budget left four of six targets with `executed no inputs`, and the run failed.
 
 To fuzz one target:
 
@@ -56,13 +56,13 @@ mise exec -- go test -run '^$' -fuzz '^FuzzSensors$' -fuzztime 30s -fuzzminimize
 
 Use `mise exec --` so the pinned Go toolchain is used. `scripts/fuzz.sh` passes the same `-fuzzminimizetime 1s` flag.
 
-When fuzzing finds a failure, Go writes the input to `testdata/fuzz/<Target>/<hash>` in the package directory. To reproduce it, put the file in the same place and run `mise exec -- go test -run 'FuzzSensors/<hash>' ./collector/`. To fix a failure, change the code, then keep the minimized input as a regression seed by committing it under `testdata/fuzz/<Target>/`. Committed seeds run in required CI from then on. Before committing an input, check that it holds no real credentials, token secrets or private hostnames; replace them with synthetic values if it does.
+When fuzzing finds a failure, Go writes the input to `testdata/fuzz/<Target>/<hash>` in the package directory. To reproduce it, keep the file there and run `mise exec -- go test -v -run 'FuzzSensors/<hash>' ./collector/`. Check that the output names `FuzzSensors/<hash>`: if the file is missing or in the wrong directory, the command still reports `ok`. To fix a failure, change the code, then keep the minimized input as a regression seed by committing it under `testdata/fuzz/<Target>/`. Committed seeds run in required CI from then on. Before committing an input, check that it holds no real credentials, token secrets or private hostnames; replace them with synthetic values if it does.
 
 ### Scheduled fuzzing
 
 [`.github/workflows/fuzz.yml`](../../.github/workflows/fuzz.yml) runs `mise run fuzz` weekly (Wednesday 03:17 UTC) and can be started from the Actions tab (`workflow_dispatch`). It has a 20-minute job timeout. If a run fails, it uploads `testdata/fuzz/` as the `fuzz-testdata` artifact for 7 days. The job is not a required check and does not block merges.
 
-To reproduce a CI failure, download the `fuzz-testdata` artifact (for example with `gh run download <run-id> -n fuzz-testdata`), copy its files into `testdata/fuzz/` in your checkout, and then run the single failing target as shown above.
+To reproduce a CI failure, run `gh run download <run-id> -n fuzz-testdata` from the root of your checkout. The artifact keeps the package paths, for example `collector/testdata/fuzz/FuzzSensors/<hash>`, so the files land where Go reads them. If you download it elsewhere, copy its contents to the checkout root. Then run the failing input with `-v` as shown above.
 
 ## Asset checks
 
