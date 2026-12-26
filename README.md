@@ -130,6 +130,7 @@ Save a backup of the binary and configuration first. Then update with `sudo /usr
 | Task | Page |
 |------|------|
 | Install the binary and systemd service | [docs/admin/install.md](docs/admin/install.md) |
+| Choose a single-host, per-node or remote deployment | [docs/admin/install.md](docs/admin/install.md#choose-where-to-run-the-exporter) |
 | Configure YAML, environment variables, endpoint exposure and TLS | [docs/admin/configuration.md](docs/admin/configuration.md) |
 | Enable the optional sensors and SMART collectors | [docs/admin/hardware.md](docs/admin/hardware.md) |
 | Add the Prometheus scrape job | [docs/admin/prometheus.md](docs/admin/prometheus.md) |
