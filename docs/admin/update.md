@@ -16,7 +16,7 @@ Use [Manual update](#manual-update) on amd64 or arm64 when self-update is unavai
 
 Save a known-good binary and configuration first, so you can [roll back](#roll-back) without a download.
 
-Check that the running service uses the binary on disk. Compare the `version` label of `pve_exporter_build_info` with `-version`, as described in [Verify the Running Version](#verify-the-running-version). If they differ, restart the service first and confirm that it works. Only then save the backup, so the backup holds a version you know works.
+Check that the running service uses the binary on disk. Compare the `version` label of `pve_exporter_build_info` with `-version`, as described in [Verify the Running Version](#verify-the-running-version); `build_info` needs v1.13.0 or later, and for an older release see the note in that section. If they differ, restart the service first and confirm that it works. Only then save the backup, so the backup holds a version you know works.
 
 The following block copies the binary and `/etc/pve-exporter` into `/var/backups/pve-exporter/<version>`. The directory is `root`-only (mode `0700`), and the copies keep their owner, group and mode. The configuration copy contains the Proxmox token secret or password, so treat the backup as a secret. The block refuses to overwrite an existing backup, and it stops if the version cannot be read.
 
@@ -41,7 +41,7 @@ The following block copies the binary and `/etc/pve-exporter` into `/var/backups
   fi
   sudo install -d -o root -g root -m 0700 "$root"
   sudo mkdir -m 0700 "$staging"
-  sudo cp -a /usr/local/bin/pve-exporter "$staging/pve-exporter"
+  sudo cp -aL /usr/local/bin/pve-exporter "$staging/pve-exporter"
   sudo cp -a /etc/pve-exporter "$staging/pve-exporter-config"
   sudo cmp /usr/local/bin/pve-exporter "$staging/pve-exporter"
   sudo mv "$staging" "$backup"
@@ -49,7 +49,15 @@ The following block copies the binary and `/etc/pve-exporter` into `/var/backups
 )
 ```
 
-The backup is moved into place only after the copies succeed, so an interrupted run leaves a `.partial` directory and not a complete-looking backup.
+The backup is moved into place only after the copies succeed, so an interrupted run leaves a `.partial` directory and not a complete-looking backup. The binary is copied with `cp -aL`, so a symlinked installation saves the real file and not only the link.
+
+If a backup for this version already exists and the configuration has changed since, move the old backup aside inside the root-only directory, then run the block again. Keep the old copy until the new one is verified:
+
+```bash
+sudo mv -T /var/backups/pve-exporter/v1.16.0 /var/backups/pve-exporter/v1.16.0.old
+```
+
+`mv -T` fails if the `.old` name is already a non-empty directory; then pick another suffix. Substitute your version for `v1.16.0`. A backup that still matches the installation can simply be kept.
 
 ## Self-Update
 
@@ -73,7 +81,7 @@ After replacement, self-update makes a best-effort `systemctl restart pve-export
 
 Use this for ARMv7, when self-update is unavailable, or to install a specific release. The block selects the asset from `uname -m`, as [install.md](install.md) does. Set `release` to a published tag, such as `v1.16.0`, to install that release. Leave it empty to install the latest release. Either way, the binary and `checksums.txt` come from the same release.
 
-The block verifies SHA256 before installing. It installs to a temporary sibling and renames it into place, so the running executable's inode is not overwritten. A failed download or checksum leaves the installed binary unchanged.
+The block verifies SHA256 before installing. It installs to a temporary sibling and renames it into place, so the running executable's inode is not overwritten. A failed download or checksum leaves the installed binary unchanged. If `/usr/local/bin/pve-exporter` is a symlink, the install replaces the link itself, not its target.
 
 ```bash
 (
@@ -124,7 +132,9 @@ curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://localhost:9221/me
 
 Set `expected` to the release you intend to run. The `curl` line retries briefly, because a service that has just restarted may not yet listen on the port. If the listen address or metrics path changed in `config.yml`, change the URL.
 
-Expect `active`, a `starting pve-exporter` line from the latest start in the journal, and a `version` label that matches the intended release. `pve_exporter_build_info` is emitted before the Proxmox API is contacted, so the version normally appears even when the API fails fast. If the API hangs instead, each request waits for `proxmox.timeout` (30 seconds by default) and is retried, so the scrape can take about three times that. The HTTP server gives up after 60 seconds and closes the connection, so `curl` may get an empty reply and no metrics at all. In that case, read the version from the `starting pve-exporter` line of the latest start in the journal, or from the root page `http://localhost:9221/`, which does not contact the API. `pve_exporter_up` is a separate check that reports whether the API is reachable.
+Expect `active`, a `starting pve-exporter` line from the latest start in the journal, and a `version` label that matches the intended release. `pve_exporter_build_info` is emitted before the Proxmox API is contacted, so the version normally appears even when the API fails fast. `pve_exporter_up` is a separate check that reports whether the API is reachable. `pve_exporter_build_info` needs v1.13.0 or later. For an older release, read the version from the `Starting pve-exporter` journal line or the root page.
+
+If the API hangs, the scrape can run past the server's 60-second write limit, and `curl` then gets an empty reply. In that case, read the version from the `starting pve-exporter` journal line of the latest start, or from the root page `http://localhost:9221/`, which does not contact the API.
 
 `-version` reports the binary on disk, not necessarily the version still running in the service. If `systemctl is-active` is not `active`, or the `version` label is wrong, read the journal, then restart once with `sudo systemctl restart pve-exporter` and check again. If it still fails, [roll back](#roll-back).
 
@@ -139,7 +149,10 @@ Roll back from the [backup](#before-updating) you made before the update. Replac
   staged=""
   trap 'if [ -n "$staged" ]; then sudo rm -f "$staged"; fi' EXIT
 
-  sudo test -f "$backup/pve-exporter"
+  if ! sudo test -f "$backup/pve-exporter"; then
+    echo "no saved binary at $backup/pve-exporter; check the backup directory name" >&2
+    exit 1
+  fi
   staged=$(sudo mktemp /usr/local/bin/.pve-exporter.XXXXXX)
   sudo install -o root -g root -m 0755 "$backup/pve-exporter" "$staged"
   sudo mv -fT "$staged" /usr/local/bin/pve-exporter
@@ -148,17 +161,21 @@ Roll back from the [backup](#before-updating) you made before the update. Replac
 )
 ```
 
-Restore the configuration only if it changed after the backup. Compare the whole directory first, because it can hold more than `config.yml`, such as `pve-root-ca.pem`. `diff -r` exits with status 1 when files differ, so run it on its own line:
+Restore the configuration only if it changed after the backup. Compare the whole directory first, because it can hold more than `config.yml`, such as `pve-root-ca.pem`. Use `diff -rq`, which lists the differing files without printing their contents, so secrets stay off the screen. It exits with status 1 when files differ, so run it on its own line:
 
 ```bash
-sudo diff -r /etc/pve-exporter /var/backups/pve-exporter/v1.16.0/pve-exporter-config
+sudo diff -rq /etc/pve-exporter /var/backups/pve-exporter/v1.16.0/pve-exporter-config
 ```
 
-For each file that differs, copy the backup version back. `cp -a` keeps the owner, group and mode saved in the backup. For example, for `config.yml`:
+For each file that differs, including a file that exists only in the backup, copy the backup version back. `cp -a` keeps the owner, group and mode saved in the backup. For example, for `config.yml`:
 
 ```bash
 sudo cp -a /var/backups/pve-exporter/v1.16.0/pve-exporter-config/config.yml /etc/pve-exporter/config.yml
 ```
+
+If the account was removed and created again since the backup, the restored file can have the wrong group. Set the group again as described in [Optional: Service Account](install.md#optional-service-account).
+
+A file that exists only in `/etc/pve-exporter`, because it was added after the backup, is not removed by this step. Review it, and remove it yourself if it is not needed.
 
 Then restart, and check the state, logs and version as in [Verify the Running Version](#verify-the-running-version). The `version` label must show the old release.
 

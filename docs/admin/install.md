@@ -227,7 +227,7 @@ Next, add the Prometheus scrape job in [prometheus.md](prometheus.md).
 
 ## Removal
 
-Removal has a required service cleanup and optional steps for configuration, backups, the SMART job, the service account and the Proxmox token. Run the blocks in order. This guide, [configuration.md](configuration.md), [hardware.md](hardware.md) and [update.md](update.md) create the paths these blocks remove. Skipping an optional block leaves the others valid, with the one exception noted under the service account.
+Removal has a required service cleanup and optional steps for configuration, backups, the SMART job, the service account and the Proxmox token. Run the blocks in order. This guide, [configuration.md](configuration.md), [hardware.md](hardware.md) and [update.md](update.md) create the paths these blocks remove. Skipping an optional block leaves the others valid. The service account block changes the group of any kept files, as described there.
 
 ### Service Cleanup
 
@@ -241,7 +241,7 @@ sudo systemctl daemon-reload
 sudo rm -f /usr/local/bin/pve-exporter
 ```
 
-Check that the service is gone. The expected result is `Unit pve-exporter.service could not be found.`:
+Check that the service is gone. The expected result is `Unit pve-exporter.service could not be found.` If the service had failed before removal, the unit may still be listed. Then run `sudo systemctl reset-failed pve-exporter` and check again. Run it only in that case, because it fails when the unit is not loaded.
 
 ```bash
 systemctl status pve-exporter --no-pager || true
@@ -270,14 +270,30 @@ Skip this block if you did not install the SMART collector. The `/var/lib/pve-ex
 
 ### Optional: Service Account
 
-The account owns no files. The configuration directory and the backups are `root`-owned, but their group is `pve-exporter`, so remove the account last, after the group-owned files above are gone. The `useradd` command in [step 2](#2-install-the-binary-and-service-account) creates a group of the same name. `userdel` may already remove it, so the block removes the group only if it still exists.
+The account owns no files. The configuration directory and the backups are `root`-owned with group `pve-exporter`. If you delete the account while they still exist, the freed group ID can be given to a later account, which could then read the credentials. The block therefore moves any remaining files to group `root` before it deletes the account. If that move fails, the account is kept.
 
-If you keep `/etc/pve-exporter` but remove the account, its files keep a numeric group ID that no longer has a name (`ls -ln` shows it). They are then unreadable by a reinstalled service until you set the group again, for example with `sudo chgrp pve-exporter` on those files.
+The `useradd` command in [step 2](#2-install-the-binary-and-service-account) creates a group of the same name. `userdel` may already remove it, so the block removes the group only if it still exists.
 
 ```bash
-sudo userdel pve-exporter
-if getent group pve-exporter > /dev/null; then sudo groupdel pve-exporter; fi
+(
+  set -euo pipefail
+  for d in /etc/pve-exporter /var/backups/pve-exporter; do
+    if [ -e "$d" ]; then sudo chgrp -R root "$d"; fi
+  done
+  sudo userdel pve-exporter
+  if getent group pve-exporter > /dev/null; then sudo groupdel pve-exporter; fi
+)
 ```
+
+To reinstall with a kept configuration, service cleanup has already removed the binary, the unit and the drop-ins. Follow these steps in order:
+
+1. Run step 2. It creates the account and installs the binary.
+2. Skip step 3, because it overwrites `config.yml`.
+3. Run `sudo chgrp -R pve-exporter /etc/pve-exporter` so the service can read the file.
+4. Recreate only the drop-in files. For the CA, use the first block of step 4 in [configuration.md](configuration.md#verified-proxmox-ca-setup). The kept configuration already has the CA file and the `insecure_skip_verify` setting. Do not run that section's restart, because step 5 reloads systemd and starts the service.
+5. Run steps 4 and 5 of this guide.
+
+After restoring configuration from a backup kept through the account removal, run the same `chgrp`. The account block set the backup's files to group `root`, and `cp -a` restores that group.
 
 ### Optional: Proxmox User and Token
 
