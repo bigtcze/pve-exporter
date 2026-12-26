@@ -57,7 +57,7 @@ Key open items: TLS certificate verification is off by default (Silver `crypto_c
 7. **Make the secure-design and common-error attestations** (Passing `know_secure_design`, `know_common_errors`).
 8. **Decide on DCO sign-off** (Silver `dco`).
 9. **Decide whether keyless Sigstore attestations meet Silver `signed_releases`.** If they do not, publish a signing key and document how to verify it.
-10. **Decide on history cleanup** for the committed binary in `7200809` (OSPS-QA-05.01, OSPS-QA-05.02). Rewriting history affects every clone.
+10. **Decide on history cleanup** for the committed binaries in `7200809` and `c595933` (OSPS-QA-05.01, OSPS-QA-05.02). Rewriting history affects every clone.
 11. **Decide the CGO default and debug-symbol policy** for release builds (Silver `build_preserve_debug`).
 12. **Confirm the default role for new collaborators** (OSPS-AC-02.01). Checked 2026-12-26: `bigtcze` is the only collaborator, with admin rights. The default role offered to an invitee was not checked.
 13. **Decide the TLS verification default** for the Proxmox API client (`insecure_skip_verify`, currently `true`). Silver `crypto_certificate_verification` and `crypto_verification_private` stay Unmet until it changes. A change of default is a compatibility decision, and the product contract forbids changing it silently.
@@ -97,7 +97,7 @@ Count: 18 MUST-level items are not Met (6 Passing, 7 Silver, 5 OSPS L1).
 - The default-branch ruleset does not require an approving review.
 - Tags are not GPG-signed. Attestations are keyless Sigstore attestations for v1.15.0 and later.
 - The scheduled fuzz workflow has no recorded runs as of 2026-12-26 (`gh run list --workflow fuzz.yml`, empty), so no scheduled fuzzing result is claimed.
-- A 15.5 MB `pve-exporter` binary remains in git history (`7200809`, removed in `92e96d1`).
+- Two versions of a built `pve-exporter` binary remain in git history: 15.5 MB added in `7200809` and 15.7 MB in `c595933`. `92e96d1` removed the file from the tree.
 - No SBOM and no third-party license notice file is attached to releases.
 - The updater looks for `pve-exporter-linux-arm`, but releases publish `pve-exporter-linux-armv7`, so ARMv7 updates are manual (see [ROADMAP](../ROADMAP.md)).
 - The SMART JSON file is read without a size limit (see [threat model](threat-model.md#7-optional-privileged-smart-helper)).
@@ -277,7 +277,7 @@ Each entry is dated 2026-12-26 unless stated.
 
 `regression_tests_added50` asks for regression tests for at least 50% of bugs fixed in the last six months. Not every fix has an issue, so the population cannot come from the issue tracker alone. It is taken from commit history: the commits whose subject starts with `fix` on `main` since 2026-06-26 (`git log --since=2026-06-26 --no-merges --grep='^fix'`), measured on 2026-12-26.
 
-Excluded: b8df3c6 and 9c51a86 (dependency updates) and 53b1f65 (release pipeline). The five remaining commits are 5d7b9a1, bfc61cd, ec58956, d12daa5 and 82171c8. Each commit was checked for added or modified `_test.go` files and test functions. 82171c8 modified fixtures (`collector/testdata/complete_scrape.prom`, `collector/testdata/node_status.json`) and added no test file. GitHub links issues #81, #83, #84 and #86 to the pull requests merged as bfc61cd (#82), ec58956 (#87), 82171c8 (#89) and d12daa5 (#88). 5d7b9a1 has no linked issue. This is a proxy, not a full bug inventory.
+Excluded: b8df3c6 and 9c51a86 (dependency updates) and 53b1f65 (release pipeline). The five remaining commits are 5d7b9a1, bfc61cd, ec58956, d12daa5 and 82171c8. Each commit was checked for added or modified `_test.go` files and test functions. 82171c8 modified fixtures (`collector/testdata/complete_scrape.prom`, `collector/testdata/node_status.json`) and added no test file. GitHub links issues #81, #83, #84 and #86 to the pull requests merged as bfc61cd (#82), ec58956 (#87), 82171c8 (#89) and d12daa5 (#88). 5d7b9a1 has no linked issue. Counting all eight `fix` commits instead gives 4 of 8 (50%), which still meets the threshold. This is a proxy, not a full bug inventory.
 
 ## OpenSSF Baseline Level 1 (25 IDs)
 
@@ -305,6 +305,6 @@ Excluded: b8df3c6 and 9c51a86 (dependency updates) and 53b1f65 (release pipeline
 | `OSPS-QA-01.02` | MUST | Met | Public git history with authors and dates. | — |
 | `OSPS-QA-02.01` | MUST | Met | go.mod and go.sum list direct and indirect dependencies. | — |
 | `OSPS-QA-04.01` | MUST | N/A | Single repository; no multi-repository project list applies. | — |
-| `OSPS-QA-05.01` | MUST | Partial | Criterion: the VCS MUST NOT contain generated executable artifacts. The current tree has no executable artifacts (no `100755` binaries; `git ls-files` MIME check). History still contains a 15.5 MB `pve-exporter` binary, added in `7200809` (2025-12-04) and removed in `92e96d1`. | Owner (decision): whether to rewrite history. |
-| `OSPS-QA-05.02` | MUST | Partial | Criterion: the VCS MUST NOT contain unreviewable binary artifacts. The current tree has no executable binaries. The only binary-format tracked file found by extension is `docs/images/grafana-dashboard.png`, an image, which the criterion excludes. The historical binary in `7200809` is the same gap as OSPS-QA-05.01. | Owner (decision): see OSPS-QA-05.01. |
+| `OSPS-QA-05.01` | MUST | Partial | Criterion: the VCS MUST NOT contain generated executable artifacts. The current tree has no executable artifacts (no `100755` binaries; `git ls-files` MIME check). History still contains a `pve-exporter` binary, added in `7200809` (15.5 MB), replaced in `c595933` (15.7 MB) and removed in `92e96d1`, all on 2025-12-04. | Owner (decision): whether to rewrite history. |
+| `OSPS-QA-05.02` | MUST | Partial | Criterion: the VCS MUST NOT contain unreviewable binary artifacts. The current tree has no executable binaries. The only binary-format tracked file found by extension is `docs/images/grafana-dashboard.png`, an image, which the criterion excludes. The historical binaries are the same gap as OSPS-QA-05.01. | Owner (decision): see OSPS-QA-05.01. |
 | `OSPS-VM-02.01` | MUST | Met | .github/SECURITY.md provides the private advisory channel as the security contact. | — |

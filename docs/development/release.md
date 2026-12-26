@@ -67,7 +67,7 @@ gh attestation verify pve-exporter-linux-amd64 --repo bigtcze/pve-exporter \
   --source-ref refs/tags/v1.17.0
 ```
 
-A wrong `--source-ref` makes `gh` exit 1.
+A wrong `--source-ref` makes `gh` exit 1. To run the strict form without a login, add `--bundle release-provenance.intoto.jsonl`.
 
 Results on 2026-12-26 (exit status 0 = verified):
 
