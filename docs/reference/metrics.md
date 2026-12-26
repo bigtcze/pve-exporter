@@ -11,7 +11,7 @@ General rules:
 - A missing numeric field in most API responses is decoded as `0` and is emitted as `0`. Such a zero is not an observed value. Exceptions are listed in each section: the node load averages and CPU frequency are parsed from strings and omitted when absent or not numeric, LXC PSI values are omitted when they do not parse as numbers, and the QEMU disk I/O counters are omitted when the status response does not carry them.
 - If authentication or initial node discovery fails, all resource and local hardware collectors are skipped. Only exporter build, status, and scrape-duration metrics are exposed.
 - Cumulative I/O values are totals, not throughput; for example, `rate(pve_disk_read_bytes_total[5m])` gives bytes per second.
-- The HELP text in the exporter output can be wrong or out of date. Where this page and the HELP text differ, this page is right. Known cases: `pve_node_idle` and the PSI metrics (HELP says "ratio"; PSI is a percent), `pve_node_cpu_cores` (HELP says "per socket"; it is the total over all sockets), and `pve_vm_balloon_bytes` (HELP says "target"; it is the current balloon size).
+- The HELP text in the exporter output can be wrong or out of date. Where this page and the HELP text differ, this page is right. Known cases: the PSI metrics (HELP says "ratio"; PSI is a percent), `pve_node_cpu_cores` (HELP says "per socket"; it is the total over all sockets), and `pve_vm_balloon_bytes` (HELP says "target"; it is the current balloon size).
 - The type column is the Prometheus type from the collector code. A `_total` suffix alone does not establish the type: node, cluster, HA and guest counts are gauges, and I/O totals are counters.
 - SMART is different: a zero there is the value the drive reported, and an absent field has no series (see [Disk SMART](#disk-smart)).
 
@@ -62,7 +62,7 @@ Missing versus zero:
 | `pve_node_load5` | gauge | 5-minute load average, not a percentage |
 | `pve_node_load15` | gauge | 15-minute load average, not a percentage |
 | `pve_node_iowait` | gauge | I/O wait fraction (0-1) |
-| `pve_node_idle` | gauge | Idle CPU time in seconds, summed over all cores, cumulative since boot. It is not a ratio; see below |
+| `pve_node_idle` | gauge | Idle CPU time in seconds, summed over all logical CPUs, cumulative since boot. It is not a ratio; see below |
 | `pve_node_cpu_mhz` | gauge | CPU frequency in MHz |
 | `pve_node_rootfs_total_bytes` | gauge | Root filesystem total size in bytes |
 | `pve_node_rootfs_used_bytes` | gauge | Root filesystem used bytes |
@@ -73,13 +73,13 @@ Missing versus zero:
 
 ### Idle Time Is Not a Ratio
 
-`pve_node_idle` is passed through from the `idle` field of `/nodes/{node}/status`. That field is the second value of `/proc/uptime`: idle seconds summed over all cores since boot. It is not a fraction, and its HELP text says "ratio" in error. To get an idle fraction, use the rate over a window divided by the logical CPU count:
+`pve_node_idle` is passed through from the `idle` field of `/nodes/{node}/status`. That field is the second value of `/proc/uptime`: idle seconds summed over all logical CPUs since boot. It is not a fraction. The type stays `gauge` for compatibility, although the value only grows until the node reboots. `rate()` works on it. To get an idle fraction, use the rate over a window divided by the logical CPU count:
 
 ```promql
 rate(pve_node_idle[5m]) / pve_node_cpus_total
 ```
 
-Use `pve_node_iowait` for I/O wait; it is a real 0-1 fraction. The HELP text of `pve_node_idle` still says "ratio". This is tracked in [issue #84](https://github.com/bigtcze/pve-exporter/issues/84).
+Use `pve_node_iowait` for I/O wait; it is a real 0-1 fraction.
 
 ## VM Metrics (QEMU)
 

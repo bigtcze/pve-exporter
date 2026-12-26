@@ -100,9 +100,9 @@ pve_node_cpu_sockets{node="pve1"} 2
 # HELP pve_node_cpus_total Total number of CPUs
 # TYPE pve_node_cpus_total gauge
 pve_node_cpus_total{node="pve1"} 16
-# HELP pve_node_idle Node idle CPU ratio
+# HELP pve_node_idle Cumulative idle CPU time in seconds since boot, summed over all logical CPUs
 # TYPE pve_node_idle gauge
-pve_node_idle{node="pve1"} 0.85
+pve_node_idle{node="pve1"} 1.6790111e+07
 # HELP pve_node_iowait Node I/O wait ratio
 # TYPE pve_node_iowait gauge
 pve_node_iowait{node="pve1"} 0.02
