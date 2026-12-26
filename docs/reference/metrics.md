@@ -11,6 +11,7 @@ General rules:
 - A missing numeric field in most API responses is decoded as `0` and is emitted as `0`. Such a zero is not an observed value. Exceptions are listed in each section: the node load averages and CPU frequency are parsed from strings and omitted when absent or not numeric, and LXC PSI values are omitted when they do not parse as numbers.
 - If authentication or initial node discovery fails, all resource and local hardware collectors are skipped. Only exporter build, status, and scrape-duration metrics are exposed.
 - Cumulative I/O values are totals, not throughput; for example, `rate(pve_disk_read_bytes_total[5m])` gives bytes per second.
+- The HELP text in the exporter output can be wrong or out of date. Where this page and the HELP text differ, this page is right. Known cases: `pve_node_idle` and the PSI metrics (HELP says "ratio"; PSI is a percent), `pve_node_cpu_cores` (HELP says "per socket"; it is the total over all sockets), and `pve_vm_balloon_bytes` (HELP says "target"; it is the current balloon size).
 - The type column is the Prometheus type from the collector code. A `_total` suffix alone does not establish the type: node, cluster, HA and guest counts are gauges, and I/O totals are counters.
 - SMART is different: a zero there is the value the drive reported, and an absent field has no series (see [Disk SMART](#disk-smart)).
 
@@ -89,9 +90,9 @@ ACL: `VM.Audit` on the guest (`/vms/{vmid}`). Without it the guest is not listed
 Missing versus zero:
 
 - If the `/nodes/{node}/qemu` list request fails, all VM series for that node are omitted, not only the ones fed by the status request.
-- The list entry (`/nodes/{node}/qemu`) gives status, uptime, CPU, memory, disk size and network counters for every listed VM. A stopped VM has status `0`, and its uptime, CPU and memory values are as the API returns them.
+- The list entry (`/nodes/{node}/qemu`) gives status, uptime, CPU, memory, disk size and network counters for every listed VM. A stopped VM has status `0`, and its uptime, CPU and memory values are as the API returns them. It does not return disk I/O counters, which the exporter gets only from the status request. So `pve_vm_disk_read_bytes_total` and `pve_vm_disk_write_bytes_total` are `0` for a stopped VM. That zero is not a measurement. Prometheus sees it as a counter reset, and `rate()` or `increase()` can spike when the value comes back. Tracked in [issue #86](https://github.com/bigtcze/pve-exporter/issues/86).
 - The status request (`/status/current`) is made only for running VMs. Balloon, free and host memory, HA, PID, PSI, block and NIC metrics need it. For a stopped VM, or a running VM whose status request fails, these series are omitted.
-- If the status request fails or its response cannot be decoded, the disk I/O counters fall back to the list values, and the status-only series above are omitted.
+- If the status request fails or its response cannot be decoded, the disk I/O counters are `0` for that scrape, as described above, and the status-only series are omitted.
 - Block and NIC series exist only for the devices and interfaces the API returns.
 - A missing numeric field in the status response is decoded as `0` and emitted as `0`. This includes the balloon statistics and `pve_vm_memory_free_bytes`: a guest whose balloon driver does not report them shows `0`, which is not a measurement.
 - `pve_vm_balloon_bytes` is the current balloon size from the API field `balloon`, normally the same value as `pve_vm_balloon_actual_bytes`. It is not a target.
@@ -103,7 +104,7 @@ Missing versus zero:
 | `pve_vm_uptime_seconds` | gauge | VM uptime in seconds |
 | `pve_vm_cpu_usage` | gauge | VM CPU usage, fraction of the VM's allocated CPUs (0.0-1.0) |
 | `pve_vm_cpus` | gauge | Number of CPUs allocated |
-| `pve_vm_memory_used_bytes` | gauge | Used memory in bytes |
+| `pve_vm_memory_used_bytes` | gauge | Memory in bytes from the list entry `mem`, which is the VM's host memory usage (its cgroup), not memory used inside the guest |
 | `pve_vm_memory_max_bytes` | gauge | Maximum configured memory in bytes |
 | `pve_vm_memory_free_bytes` | gauge | Free memory reported by the API in bytes (`freemem`); needs a running VM and a balloon driver report |
 | `pve_vm_memory_host_bytes` | gauge | Host memory allocation in bytes |
@@ -113,8 +114,8 @@ Missing versus zero:
 | `pve_vm_balloon_total_bytes` | gauge | Total guest memory from balloon statistics in bytes |
 | `pve_vm_balloon_major_page_faults_total` | counter | Cumulative major page faults |
 | `pve_vm_balloon_minor_page_faults_total` | counter | Cumulative minor page faults |
-| `pve_vm_balloon_mem_swapped_in_bytes` | gauge | Memory swapped in, in bytes, as reported by the balloon statistics. It is a gauge, not a counter |
-| `pve_vm_balloon_mem_swapped_out_bytes` | gauge | Memory swapped out, in bytes, as reported by the balloon statistics. It is a gauge, not a counter |
+| `pve_vm_balloon_mem_swapped_in_bytes` | gauge | Cumulative memory swapped in, in bytes, from the balloon statistics (exported as a gauge) |
+| `pve_vm_balloon_mem_swapped_out_bytes` | gauge | Cumulative memory swapped out, in bytes, from the balloon statistics (exported as a gauge) |
 | `pve_vm_disk_max_bytes` | gauge | Maximum disk size reported by the API in bytes |
 | `pve_vm_network_in_bytes_total` | counter | Cumulative received network bytes |
 | `pve_vm_network_out_bytes_total` | counter | Cumulative transmitted network bytes |
@@ -206,7 +207,7 @@ Missing versus zero:
 | `pve_storage_used_bytes` | gauge | Used storage in bytes |
 | `pve_storage_available_bytes` | gauge | Available storage in bytes |
 | `pve_storage_active` | gauge | Storage is active (1=yes, 0=inactive) |
-| `pve_storage_enabled` | gauge | Storage is enabled (1=yes, 0=disabled) |
+| `pve_storage_enabled` | gauge | Storage is enabled on this node (1=yes, 0=disabled or restricted to other nodes) |
 | `pve_storage_shared` | gauge | Storage is shared (1=yes, 0=local) |
 | `pve_storage_used_fraction` | gauge | Used fraction (0.0-1.0) |
 
