@@ -27,7 +27,7 @@ outdir="$2"
 deb_version="${version#v}"
 deb_version="${deb_version/-/\~}"
 if [[ ! $deb_version =~ ^[0-9][0-9A-Za-z.+~]*$ ]]; then
-  echo "VERSION '$version' does not yield a valid Debian version (got '$deb_version'); expected vMAJOR.MINOR.PATCH or v0.0.0-<sha>" >&2
+  echo "VERSION '$version' does not yield a valid Debian version (got '$deb_version'); expected vMAJOR.MINOR.PATCH, optionally with one -suffix" >&2
   exit 2
 fi
 
