@@ -14,11 +14,11 @@ Releases from v1.17.0 publish five assets:
 | `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files |
 | `release-provenance.intoto.jsonl` | Sigstore bundle with the build provenance, for verification without fetching it from GitHub |
 
-From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total, with the three binaries) and covered by the same provenance. No published release has them yet, so nothing below has been checked against a published package. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
+From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total) and covered by the same provenance. v1.17.0 and earlier have no `.deb` files. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
 
 v1.15.0 and v1.16.0 publish the first four. v1.14.4 publishes the same four but has no provenance attestation. Release tags are annotated and not GPG-signed.
 
-Self-update and the manual update steps in [update.md](../admin/update.md) check the downloaded binary's SHA-256 against that release's `checksums.txt`. The Debian package is not checked by self-update; it is installed with `apt`, and [update.md](../admin/update.md#debian-package) describes the verification.
+Self-update and the manual update steps in [update.md](../admin/update.md) check the downloaded binary's SHA-256 against that release's `checksums.txt`.
 
 ## Download the release files
 
@@ -93,7 +93,7 @@ diff "$HOME/pve-exporter-rebuild/checksums.txt" /path/to/downloaded/checksums.tx
 
 `diff` prints nothing and exits 0 when the checksums match. On 2026-12-26, this block was run on linux/amd64 with a temporary directory in place of `$HOME`. The rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) matched their published `checksums.txt`. v1.14.4 was not rebuilt.
 
-The rebuild comparison above covers the binaries in `checksums.txt`. Rebuilding a `.deb` and comparing it with the published package is not documented here, because no published package exists yet to compare against. `mise run check-deb` tests the packages on the host and in a container; see [testing.md](testing.md#package-check).
+For releases with packages, the `diff` above compares all six entries in `checksums.txt`: the three binaries and the three `.deb` files.
 
 `mise run repro` is a different check. It builds HEAD of your checkout twice with [`scripts/check-reproducible.sh`](../../scripts/check-reproducible.sh) and fails unless both builds are byte-identical. It uses only committed content, not uncommitted changes, and the version string `v0.0.0-repro`, so its checksums do not match a published release. Use the block above to compare with a published release.
 

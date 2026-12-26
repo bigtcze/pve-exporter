@@ -21,31 +21,11 @@ Testing rules, including the regression-test requirement, are in [CONTRIBUTING.m
 
 `mise run check-deb` ([`scripts/check-deb.sh`](../../scripts/check-deb.sh)) builds two release versions, `v0.0.1` and `v0.0.2`, with `scripts/build-release.sh` into a `mktemp` directory. It needs Docker. Building the image pulls the pinned base image and installs packages, so it needs network access; the test container itself runs with none. The `required` workflow runs it as the `debian-package` job.
 
-On the host, it checks each release's `checksums.txt`, then each `.deb` for amd64, arm64 and armhf:
+`check-deb` checks the packages on the host first: the checksums, the control fields, the file list, the ownership and modes, and that the packaged binary matches the standalone binary. The amd64 lifecycle then runs in a disposable container, and the guest script [`packaging/debian/integration/guest.sh`](../../packaging/debian/integration/guest.sh) covers the install, migration, upgrade, rollback, removal, purge and refusal cases described in [install.md](../admin/install.md) and [update.md](../admin/update.md).
 
-- `Architecture` and `Version` in the control data;
-- the file list: the binary, the unit, `config.example.yml` and the copyright file, and nothing else;
-- every entry owned by `root:root`, with modes `0755` for the binary and `0644` for the others;
-- the packaged binary is byte-identical to the standalone binary of the same release.
+The container is built from [`packaging/debian/integration`](../../packaging/debian/integration/Dockerfile) on a pinned Debian trixie image with systemd as PID 1. It runs with `--network none`, and the only host mount is the read-only package directory. The script removes the container and image on exit.
 
-It then runs the lifecycle for amd64 only, in a disposable container. The container is built from [`packaging/debian/integration`](../../packaging/debian/integration/Dockerfile), a pinned Debian trixie image with systemd as PID 1. It is started with `--network none`, a private cgroup namespace and `SYS_ADMIN`, with AppArmor unconfined for systemd. The only host mount is the read-only package directory. The container and image are removed on exit, and the container name includes the script's PID.
-
-The guest script, [`packaging/debian/integration/guest.sh`](../../packaging/debian/integration/guest.sh), checks these, in order:
-
-- Migration: a refused install over a manual unit and binary changes neither file; after the manual files are moved aside, the install keeps the configuration and the account UID, and does not enable or start the service.
-- Purge after migration removes `config.yml` and the empty directory.
-- An account that has no group is kept, its group is created, and the service is not enabled.
-- A fresh install creates the account and a configuration equal to `config.example.yml`, with no enablement.
-- After an edit, `enable --now` runs the old version and its metrics report it.
-- `-selfupdate` refuses the package-managed binary, names the package, and leaves the binary and the process unchanged.
-- Upgrade and rollback keep the configuration byte-identical and enabled, and the metrics report the expected version.
-- An upgrade while stopped and disabled stays stopped and disabled.
-- A failed restart on upgrade leaves the package `install ok installed` with a warning, and `dpkg --audit` is clean.
-- Remove deletes the unit, binary and enablement link, stops the service and keeps the configuration.
-- Reinstall keeps the configuration and does not enable the service.
-- Purge with an operator-added file removes `config.yml`, keeps that file and the account.
-
-Not covered: arm64 and armhf packages are built and checked on the host only, not installed. Docker-run checks cover one Debian release, and no real Proxmox API. `check-deb` also does not check the SMART script, which the package does not ship.
+Not covered: arm64 and armhf packages are checked on the host only, not installed. The lifecycle runs on one Debian release, against no real Proxmox API.
 
 ## Coverage gate
 

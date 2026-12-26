@@ -309,7 +309,7 @@ Interpret the result:
 - **A unit in `/etc/systemd/system` on a reinstall.** The package is removed, and an operator unit is left in `/etc/systemd/system`, for example from `systemctl edit --full`. That unit would shadow the packaged one. Remove it, or move it aside, then run `sudo systemctl daemon-reload` and install again. Drop-ins in `pve-exporter.service.d` do not block the install.
 - **A file at `/usr/bin/pve-exporter` or in `/usr/lib/systemd/system`, not from the package.** Move it aside in the same way.
 
-An upgrade is not checked, and an install over an existing package is not refused. A full override in `/etc/systemd/system` still shadows the packaged unit after an upgrade. Check it with `systemctl cat pve-exporter --no-pager`, which shows the file that is used.
+The refusal applies to every fresh install, including a reinstall after `apt-get remove`. It does not apply to an upgrade of an installed package. A full override in `/etc/systemd/system` still shadows the packaged unit after an upgrade. Check it with `systemctl cat pve-exporter --no-pager`, which shows the file that is used.
 
 ## Failed self-update
 
@@ -333,7 +333,7 @@ Messages, grouped by the next step:
 | Message | Next step |
 |---------|-----------|
 | `refusing self-update: ... is owned by a Debian package` | The binary came from the `.deb`. Self-update never replaces it. Install the new `.deb` with `sudo apt install ./pve-exporter_<version>_<arch>.deb`, as in [Debian Package](update.md#debian-package). Nothing was downloaded or changed |
-| `refusing self-update: cannot determine whether ... is owned by a package` | `dpkg-query` failed in a way other than "not owned", for example because the dpkg lock or database is busy, or it timed out after 10 seconds. Nothing was changed. Wait, check `sudo dpkg --audit`, then retry. If the binary is not from a package, use [Manual Update](update.md#manual-update) |
+| `refusing self-update: cannot determine whether ... is owned by a package` | `dpkg-query` failed in a way other than "not owned", for example because its database is unreadable, or it timed out after 10 seconds. Nothing was changed. Wait, check `sudo dpkg --audit`, then retry. If the binary is not from a package, use [Manual Update](update.md#manual-update) |
 | `failed to check for updates`, `failed to query GitHub API`, `GitHub API returned status`, `failed to download binary`, or `download failed with status ...` | GitHub is unreachable, rate-limited, or refused the download. Retry later, or use [Manual Update](update.md#manual-update) |
 | `refusing update: latest release tag ... is not a stable vMAJOR.MINOR.PATCH version` | The latest tag is a prerelease or not canonical. Nothing is downloaded. Use [Manual Update](update.md#manual-update) with a stable tag |
 | `cannot compare current version ...` | The version of the binary you invoked is not a valid version. Use [Manual Update](update.md#manual-update) |

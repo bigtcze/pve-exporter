@@ -133,7 +133,7 @@ Each entry is dated 2026-12-26 unless stated.
 - **Local runs** on `540dcba` (this checkout): `mise run test` exit 0; `mise run coverage` exit 0 (90.5%); `mise run repro` exit 0; `GOMAXPROCS=1 mise run fuzz -- 10s` exit 0 (six targets ok); a single target through `mise exec -- go test -fuzz` exit 0.
 - **Rebuild and provenance**: on linux/amd64, rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) with `mise install` and `scripts/build-release.sh` (through `mise exec`) matched the published `checksums.txt` (`diff` exit 0). v1.14.4 was not rebuilt. `sha256sum -c --strict` on the published amd64 and armv7 files exit 0. `gh attestation verify` exit 0 for v1.17.0 amd64, arm64 and armv7 online, for each binary and `checksums.txt` with `--bundle release-provenance.intoto.jsonl`, and for amd64 with the strict `--signer-workflow` and `--source-ref` flags. v1.15.0 amd64 and armv7 exit 0. v1.16.0 amd64 exit 0. v1.14.4 amd64 exit 1, HTTP 404.
 - **GitHub settings**: default-branch ruleset `27497346` is active with no bypass actors. Effective rules on `main`: deletion, non-fast-forward, required status check `required` (strict), and `pull_request` (0 approvals, review threads resolved). Secret scanning, push protection and Dependabot security updates are disabled. Private vulnerability reporting is enabled. Repository is public. The only collaborator is `bigtcze` (admin).
-- **Workflows**: `.github/workflows/required.yml` (jobs `test`, `security`, `reproducible-build`, `debian-package`, aggregate `required`), `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/fuzz.yml`. All `uses:` lines are pinned to full commit SHAs. The `debian-package` job was added on `feat/72-debian-packages` and has not run on `main` yet.
+- **Workflows**: `.github/workflows/required.yml` (jobs `test`, `security`, `reproducible-build`, `debian-package`, aggregate `required`), `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/fuzz.yml`. All `uses:` lines are pinned to full commit SHAs.
 - **Local gates**: `mise.toml`, `scripts/check-coverage.sh`, `scripts/build-release.sh`, `scripts/check-reproducible.sh`, `scripts/check-deb.sh`, `scripts/fuzz.sh`.
 - **Security documents**: `.github/SECURITY.md`, `docs/security/threat-model.md`.
 - **Governance**: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `docs/ROADMAP.md`.
@@ -229,7 +229,7 @@ Each entry is dated 2026-12-26 unless stated.
 | `documentation_architecture` | MUST | Met | AGENTS.md and .agents/ARCHITECTURE.md describe components and data flow. | — |
 | `documentation_security` | MUST | Met | .github/SECURITY.md, docs/security/threat-model.md, and the README 'Security' section. | — |
 | `documentation_quick_start` | MUST | Met | docs/admin/install.md (systemd installation) is the quick-start path. | — |
-| `documentation_current` | MUST | Met | docs/admin/install.md, docs/admin/update.md and docs/development/release.md match the release assets and the commands in scripts/build-release.sh and release.yml (checked 2026-12-26). | — |
+| `documentation_current` | MUST | Met | docs/admin/install.md, docs/admin/update.md and docs/development/release.md match the release assets of v1.17.0 and the commands in scripts/build-release.sh and release.yml (checked 2026-12-26). They also describe Debian package assets, which v1.17.0 and earlier do not attach; those were not checked against a published release. | — |
 | `documentation_achievements` | MUST | Partial | The Scorecard badge is in README.md (line 5) and renders from the public Scorecard API. No Best Practices badge (not registered). | Owner: add the Best Practices badge after registration. |
 | `accessibility_best_practices` | SHOULD | N/A | The only user-facing UI is a minimal informational HTML page with text links; no accessibility assessment applies to this scope. | — |
 | `internationalization` | SHOULD | N/A | English-only; no translatable user interface. | — |
@@ -244,8 +244,8 @@ Each entry is dated 2026-12-26 unless stated.
 | `build_preserve_debug` | SHOULD | Partial | Release binaries are built with `-s -w` (symbols stripped) by design. Local `go build` keeps debug info. | Owner: decide whether release builds should keep debug info. |
 | `build_non_recursive` | MUST | Met | Makefile and mise tasks invoke go and scripts directly. | — |
 | `build_repeatable` | MUST | Met | scripts/check-reproducible.sh builds committed HEAD twice and compares checksums; the required.yml reproducible-build job runs it (run 51922801483). | — |
-| `installation_common` | MUST | Met | docs/admin/install.md (systemd installation) with release binaries and a systemd unit. | — |
-| `installation_standard_variables` | MUST | N/A | Single binary installed to a documented path (`/usr/local/bin/pve-exporter`); no configurable install prefix is provided. | — |
+| `installation_common` | MUST | Met | docs/admin/install.md (systemd installation) with release binaries and a systemd unit, and the Debian package with the packaged unit. | — |
+| `installation_standard_variables` | MUST | N/A | Single binary installed to a documented path: `/usr/local/bin/pve-exporter` for the manual install, `/usr/bin/pve-exporter` for the Debian package; no configurable install prefix is provided. | — |
 | `installation_development_quick` | MUST | Met | CONTRIBUTING.md 'Local Commands': `mise install` and `mise run verify`. | — |
 | `external_dependencies` | MUST | Met | go.mod and go.sum list all dependencies; `go list -deps` shows 13 linked third-party modules (see Dependency licenses). | — |
 | `dependency_monitoring` | MUST | Met | Renovate monitors Go modules and GitHub Actions (renovate.json); required.yml runs govulncheck weekly. | — |

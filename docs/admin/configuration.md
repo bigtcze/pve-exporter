@@ -6,7 +6,7 @@ The exporter reads its settings from a YAML file, from environment variables, or
 
 - `-config PATH` reads the YAML file at `PATH`. Without `-config`, no file is read: the exporter uses environment variables and built-in defaults only.
 - `-version` prints the version, commit and build date of the binary on disk, then exits.
-- `-selfupdate` replaces the binary with the latest stable release. See [update.md](update.md).
+- `-selfupdate` replaces the binary with the latest stable release. It refuses to run for a Debian package install; see [update.md](update.md) and [Debian Package](update.md#debian-package).
 
 ## Precedence and Options
 

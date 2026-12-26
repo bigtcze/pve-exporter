@@ -16,17 +16,15 @@ Use [Manual update](#manual-update) on amd64 or arm64 when self-update is unavai
 
 ## Debian Package
 
-Use this path when the exporter was installed with the package in [install.md](install.md#install-the-debian-package). The package is not in an APT repository, so `apt upgrade` does not find new releases. Download the new `.deb` and `checksums.txt` from the same release, verify the SHA-256, and install the file. The download and verification commands are in [Install the Debian Package](install.md#install-the-debian-package), with the release you want in place of the latest one.
+Use this path when the exporter was installed with the package in [install.md](install.md#install-the-debian-package). The package is not in an APT repository, so `apt upgrade` does not find new releases.
 
-```bash
-sudo apt install ./pve-exporter_<version>_<arch>.deb
-```
+**Upgrade:** run the block in [Install the Debian Package](install.md#install-the-debian-package) with `release=` set to the tag you want, or left empty for the latest release. The block downloads the `.deb` and `checksums.txt` from that release, verifies the SHA-256, and runs `sudo apt install ./<file>`. That is the whole upgrade. Make a configuration backup first, as described below.
 
 The upgrade keeps `/etc/pve-exporter/config.yml`, the account, and whether the service is enabled. It does not overwrite the configuration. If the service was running, the package restarts it. If the restart fails, the package still installs, and it prints a warning instead of failing. Check the result with [Verify the Running Version](#verify-the-running-version), because the warning is easy to miss in apt's output. A stopped or disabled service stays that way.
 
 When a release adds configuration options, compare the names in `/etc/pve-exporter/config.yml` with `/usr/share/pve-exporter/config.example.yml` afterwards. The package does not change your file.
 
-Self-update does not apply here. `pve-exporter -selfupdate` refuses to replace a file that a Debian package owns, and it names the package path in its message.
+Self-update does not apply here. `pve-exporter -selfupdate` refuses to replace a file that a Debian package owns, and its message names the path and links this section.
 
 ### Back Up the Configuration
 
@@ -59,11 +57,10 @@ The package does not copy the binary, because rollback installs an older `.deb` 
 
 ### Roll Back a Package Install
 
-Install the `.deb` of the older release with downgrades allowed. This works only for releases that publish a `.deb`:
+Roll back with the block in [Install the Debian Package](install.md#install-the-debian-package), with two changes:
 
-```bash
-sudo apt install --allow-downgrades ./pve-exporter_<old-version>_<arch>.deb
-```
+1. Set `release=` to the old tag, such as `vX.Y.Z`. Do not leave it empty, because that installs the latest release. The tag must be a release that publishes a `.deb`; v1.17.0 and earlier do not.
+2. Add `--allow-downgrades` to the apt line, so that it reads `sudo apt install --allow-downgrades ./"$deb"`. Without the flag, apt refuses an older version.
 
 The package does not roll back `config.yml`. If the configuration changed after the backup, restore it from the backup directory as described in [Roll Back](#roll-back) (the manual section), then restart the service. The `diff -rq` check and the `cp -a` commands there work for `/etc/pve-exporter` with the backup path `/var/backups/pve-exporter/deb-<version>/pve-exporter-config`.
 

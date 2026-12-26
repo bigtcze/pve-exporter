@@ -70,26 +70,32 @@ Without `Sys.Audit` on `/nodes/{node}`, Proxmox still lists the node but omits i
 
 Use this path on Debian or a Debian-based system with amd64, arm64 or armhf. The package installs the binary, the unit, the service account and the configuration skeleton. It does not install the SMART script, which is in [hardware.md](hardware.md#smart).
 
-Complete [step 1](#1-create-a-proxmox-user-and-api-token) first, because the configuration needs the token. The `.deb` files are attached to releases from the first release after v1.17.0. No published release has them yet, so the download below fails with HTTP 404 until one does.
+Complete [step 1](#1-create-a-proxmox-user-and-api-token) first, because the configuration needs the token. Releases from the first one after v1.17.0 attach the `.deb` files. v1.17.0 and earlier have no `.deb` files, so the download fails with HTTP 404 for those tags.
 
-Download the package for this host and `checksums.txt` from the same release, and verify the SHA-256 before you install:
+The block downloads the package for this host and `checksums.txt` from the same release, verifies the SHA-256, and installs only if the check passes. Set `release` to a tag, such as `vX.Y.Z`, to install that release. Leave it empty to install the latest release. The block runs in a subshell, so a failed download or checksum stops it before `apt` runs, and it does not change the directory or traps of your shell.
 
 ```bash
-repo=https://github.com/bigtcze/pve-exporter
-release_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
-release=${release_url##*/}
-deb="pve-exporter_${release#v}_$(dpkg --print-architecture).deb"
-base="$repo/releases/download/$release"
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-cd "$tmp"
-curl -fsSLO "$base/$deb"
-curl -fsSLO "$base/checksums.txt"
-grep "  ${deb}$" checksums.txt | sha256sum --check --strict -
-sudo apt install ./"$deb"
+(
+  set -euo pipefail
+  release=
+  repo=https://github.com/bigtcze/pve-exporter
+  if [ -z "$release" ]; then
+    release_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
+    release=${release_url##*/}
+  fi
+  deb="pve-exporter_${release#v}_$(dpkg --print-architecture).deb"
+  base="$repo/releases/download/$release"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSLO "$base/$deb"
+  curl -fsSLO "$base/checksums.txt"
+  grep "  ${deb}$" checksums.txt | sha256sum --check --strict -
+  sudo apt install ./"$deb"
+)
 ```
 
-`dpkg --print-architecture` prints `amd64`, `arm64` or `armhf`. `apt install` needs the `./` prefix so that it reads the local file. The package is not in an APT repository, so `apt upgrade` does not find new releases; see [update.md](update.md#debian-package).
+`dpkg --print-architecture` prints `amd64`, `arm64` or `armhf`. `apt install` needs the `./` prefix so that it reads the local file. The package is not in an APT repository, so `apt upgrade` does not find new releases; see [update.md](update.md#debian-package) for upgrades and rollbacks.
 
 The install creates the account and `/etc/pve-exporter/config.yml` with placeholder values, and it does not enable or start the service. Then:
 
@@ -378,13 +384,20 @@ For a package install, use the package manager instead of the service cleanup be
 sudo apt-get remove pve-exporter
 ```
 
-`apt-get purge` also deletes `/etc/pve-exporter/config.yml`, which holds the token secret or password, and removes `/etc/pve-exporter` only if it is then empty. It keeps any other file you added there, the account, the drop-ins, `/var/backups/pve-exporter` and `/var/lib/pve-exporter`. Run the optional blocks below for those:
+`apt-get purge` also deletes `/etc/pve-exporter/config.yml`, which holds the token secret or password, and removes `/etc/pve-exporter` only if it is then empty. It keeps any other file you added there, the account, the drop-ins, `/var/backups/pve-exporter` and `/var/lib/pve-exporter`:
 
 ```bash
 sudo apt-get purge pve-exporter
 ```
 
-Then run the optional blocks below in order, as needed: configuration and backups, the service account and the Proxmox token. The configuration and SMART blocks apply to package installs too.
+The package does not remove drop-ins, and no optional block below removes them. The Service Cleanup block below does, but it is written for a manual installation. For a package install, remove the drop-in directory yourself, then reload systemd. This removes the drop-ins only, not the packaged unit, which `apt-get remove` already removed:
+
+```bash
+sudo rm -rf /etc/systemd/system/pve-exporter.service.d
+sudo systemctl daemon-reload
+```
+
+Then run the other optional blocks below as needed: configuration and backups (this removes `/etc/pve-exporter` and `/var/backups/pve-exporter`), the SMART job (this removes `/var/lib/pve-exporter`, if you installed the SMART collector), the service account and the Proxmox token.
 
 ### Service Cleanup
 
