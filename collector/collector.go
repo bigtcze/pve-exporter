@@ -324,7 +324,7 @@ func NewProxmoxCollector(cfg *config.ProxmoxConfig, logger *slog.Logger) *Proxmo
 		),
 		nodeIdle: prometheus.NewDesc(
 			"pve_node_idle",
-			"Node idle CPU ratio",
+			"Cumulative idle CPU time in seconds since boot, summed over all logical CPUs",
 			[]string{"node"}, nil,
 		),
 		nodeCPUMhz: prometheus.NewDesc(

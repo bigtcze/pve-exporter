@@ -887,7 +887,7 @@
                     "refId": "A"
                 },
                 {
-                    "expr": "pve_node_idle{node=~\"$node\"}",
+                    "expr": "rate(pve_node_idle{node=~\"$node\"}[5m]) / pve_node_cpus_total{node=~\"$node\"}",
                     "legendFormat": "{{node}} Idle",
                     "refId": "B"
                 }

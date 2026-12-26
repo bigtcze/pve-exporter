@@ -1,6 +1,6 @@
 # Grafana Dashboard
 
-The dashboard is Grafana.com dashboard [24550](https://grafana.com/grafana/dashboards/24550). The same dashboard is in the repository as [`grafana/pve-exporter.json`](../../grafana/pve-exporter.json). Title: "Proxmox VE - pve-exporter". UID: `pve-exporter`.
+The dashboard is published as Grafana.com dashboard [24550](https://grafana.com/grafana/dashboards/24550). The repository has its own copy, [`grafana/pve-exporter.json`](../../grafana/pve-exporter.json), which is the current version. Title: "Proxmox VE - pve-exporter". UID: `pve-exporter`.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ Use either method. Menu labels can differ between Grafana versions.
 1. **From Grafana.com:** in Grafana, go to Dashboards > New > Import dashboard. Enter `24550` in the Grafana.com ID field and select **Load**.
 2. **From the repository:** go to Dashboards > New > Import dashboard, select **Upload dashboard JSON file**, and choose `grafana/pve-exporter.json`.
 
-Both give the same dashboard. The Grafana.com revision 1 matches the repository file, except for the `gnetId` field.
+The two sources are not identical. Grafana.com revision 1 differs from the repository file in the `gnetId` field and in the **CPU IOWait / Idle** query (see [Known Panel Limitation](#known-panel-limitation)). The repository file has the corrected panel.
 
 On the import form, the input labelled **Prometheus** is a template input from the JSON. It is not what the panels use (see below). You can select your Prometheus data source there, but the dashboard's Data Source variable decides the queries.
 
@@ -65,4 +65,10 @@ An empty panel is not an error by itself. Check the journal and the metrics page
 
 ## Known Panel Limitation
 
-The **CPU IOWait / Idle** panel plots `pve_node_iowait` and `pve_node_idle` with a percent unit. `pve_node_iowait` is a 0-1 fraction, so the percent display is right for it. `pve_node_idle` is not a percentage: it is idle CPU time in seconds, summed over all cores, since boot. Its idle line on this panel is not a valid percentage. For an idle fraction, use `rate(pve_node_idle[5m]) / pve_node_cpus_total`. See [Idle Time Is Not a Ratio](../reference/metrics.md#idle-time-is-not-a-ratio). Tracked in [issue #84](https://github.com/bigtcze/pve-exporter/issues/84).
+This applies only to a dashboard imported from Grafana.com revision 1, or from an older copy of the repository file. In those, the **CPU IOWait / Idle** panel plots the raw `pve_node_idle` value, which is cumulative idle seconds, as a percentage. Its idle line is not a valid percentage. The repository file has the corrected query. To fix an older import, either re-import `grafana/pve-exporter.json` from the repository, or change the Idle query (`refId` B) in that panel to:
+
+```promql
+rate(pve_node_idle{node=~"$node"}[5m]) / pve_node_cpus_total{node=~"$node"}
+```
+
+See [Idle Time Is Not a Ratio](../reference/metrics.md#idle-time-is-not-a-ratio).
