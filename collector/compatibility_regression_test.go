@@ -17,7 +17,7 @@ import (
 
 func TestCompatibilityGuestScenarios(t *testing.T) {
 	for _, resType := range []string{"qemu", "lxc"} {
-		for _, scenario := range []string{"empty-details", "failed-details", "malformed-details", "stopped", "string-psi", "list403"} {
+		for _, scenario := range []string{"empty-details", "failed-details", "malformed-details", "stopped", "explicit-zero", "string-psi", "list403"} {
 			if scenario == "string-psi" && resType != "lxc" {
 				continue
 			}
@@ -47,7 +47,7 @@ func runCompatibilityGuestScenario(t *testing.T, resType, scenario string) {
 
 func serveCompatibilityGuestRequest(w http.ResponseWriter, r *http.Request, resType, scenario string, detailRequests *atomic.Int32) {
 	if r.URL.Path == "/api2/json/nodes/node1/"+resType {
-		serveCompatibilityGuestList(w, scenario)
+		serveCompatibilityGuestList(w, resType, scenario)
 		return
 	}
 	detailRequests.Add(1)
@@ -56,6 +56,8 @@ func serveCompatibilityGuestRequest(w http.ResponseWriter, r *http.Request, resT
 		http.NotFound(w, r)
 	case "malformed-details":
 		_, _ = io.WriteString(w, `{"data":`)
+	case "explicit-zero":
+		_, _ = io.WriteString(w, `{"data":{"diskread":0,"diskwrite":0}}`)
 	case "string-psi":
 		_, _ = io.WriteString(w, `{"data":{"diskread":999,"diskwrite":888,"swap":12,"maxswap":24,"pressurecpufull":"0.25"}}`)
 	default:
@@ -63,7 +65,7 @@ func serveCompatibilityGuestRequest(w http.ResponseWriter, r *http.Request, resT
 	}
 }
 
-func serveCompatibilityGuestList(w http.ResponseWriter, scenario string) {
+func serveCompatibilityGuestList(w http.ResponseWriter, resType, scenario string) {
 	if scenario == "list403" {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -72,7 +74,12 @@ func serveCompatibilityGuestList(w http.ResponseWriter, scenario string) {
 	if scenario == "stopped" {
 		status = "stopped"
 	}
-	_, _ = fmt.Fprintf(w, `{"data":[{"vmid":100,"name":"guest","status":%q,"diskread":111,"diskwrite":222}]}`, status)
+	// QEMU list entries have no disk counters. LXC list entries do, and they are the LXC fallback.
+	if resType == "lxc" {
+		_, _ = fmt.Fprintf(w, `{"data":[{"vmid":100,"name":"guest","status":%q,"diskread":111,"diskwrite":222}]}`, status)
+		return
+	}
+	_, _ = fmt.Fprintf(w, `{"data":[{"vmid":100,"name":"guest","status":%q}]}`, status)
 }
 
 func assertGuestListForbidden(t *testing.T, c *ProxmoxCollector, resType string) {
@@ -95,24 +102,39 @@ func assertGuestScenarioMetrics(t *testing.T, metrics []prometheus.Metric, resTy
 	if resType == "lxc" {
 		prefix, detailName = "pve_lxc_", "swap_used_bytes"
 	}
-	wants := guestScenarioMetricWants(detailName, scenario)
+	wants := guestScenarioMetricWants(resType, detailName, scenario)
 	for name, want := range wants {
 		if got, ok := metricValue(metrics, prefix+name, nil); !ok || got != want {
 			t.Errorf("%s = %v, found %v; want %v", prefix+name, got, ok, want)
 		}
 	}
+	omitted := []string{}
 	if scenario == "failed-details" || scenario == "malformed-details" || scenario == "stopped" {
-		if _, ok := metricValue(metrics, prefix+detailName, nil); ok {
-			t.Errorf("unexpected %s%s after %s", prefix, detailName, scenario)
+		omitted = append(omitted, detailName)
+	}
+	if resType == "qemu" && scenario != "explicit-zero" {
+		// QEMU list entries carry no disk counters, so only the status response can supply them.
+		omitted = append(omitted, "disk_read_bytes_total", "disk_write_bytes_total")
+	}
+	for _, name := range omitted {
+		if _, ok := metricValue(metrics, prefix+name, nil); ok {
+			t.Errorf("unexpected %s%s after %s", prefix, name, scenario)
 		}
 	}
 }
 
-func guestScenarioMetricWants(detailName, scenario string) map[string]float64 {
-	wants := map[string]float64{"memory_used_bytes": 0, "disk_read_bytes_total": 111, "disk_write_bytes_total": 222}
-	if scenario == "empty-details" {
+func guestScenarioMetricWants(resType, detailName, scenario string) map[string]float64 {
+	wants := map[string]float64{"memory_used_bytes": 0}
+	if resType == "lxc" {
+		// LXC list values are the fallback when the status response has no disk fields.
+		wants["disk_read_bytes_total"] = 111
+		wants["disk_write_bytes_total"] = 222
+	}
+	if scenario == "explicit-zero" {
 		wants["disk_read_bytes_total"] = 0
 		wants["disk_write_bytes_total"] = 0
+	}
+	if scenario == "empty-details" {
 		wants[detailName] = 0
 	}
 	if scenario == "string-psi" {

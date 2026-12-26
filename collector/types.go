@@ -78,8 +78,10 @@ type vmDetailResponse struct {
 }
 
 type vmDetailData struct {
-	DiskRead           float64               `json:"diskread"`
-	DiskWrite          float64               `json:"diskwrite"`
+	// Proxmox sets QEMU disk counters only in the QMP blockstats callback,
+	// so a status response may omit them. Nil means absent, not zero.
+	DiskRead           *float64              `json:"diskread"`
+	DiskWrite          *float64              `json:"diskwrite"`
 	Balloon            float64               `json:"balloon"`
 	FreeMem            float64               `json:"freemem"`
 	PID                float64               `json:"pid"`

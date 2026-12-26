@@ -85,11 +85,16 @@ func TestConcurrentRunningGuestDetailsRetainMetrics(t *testing.T) {
 
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/api2/json/nodes/node1/"+resourceType {
-					_, _ = io.WriteString(w, `{"data":[`+
-						`{"vmid":100,"name":"guest-100","status":"running","diskread":1,"diskwrite":2},`+
-						`{"vmid":101,"name":"guest-101","status":"running","diskread":1,"diskwrite":2},`+
-						`{"vmid":102,"name":"guest-102","status":"running","diskread":1,"diskwrite":2},`+
-						`{"vmid":103,"name":"guest-103","status":"running","diskread":1,"diskwrite":2}]}`)
+					// QEMU list entries have no disk counters. LXC list entries do.
+					listDisk := `,"diskread":1,"diskwrite":2`
+					if resourceType == "qemu" {
+						listDisk = ""
+					}
+					var entries []string
+					for vmid := 100; vmid < 100+guestCount; vmid++ {
+						entries = append(entries, fmt.Sprintf(`{"vmid":%d,"name":"guest-%d","status":"running"%s}`, vmid, vmid, listDisk))
+					}
+					_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(entries, ","))
 					return
 				}
 				if strings.HasSuffix(r.URL.Path, "/status/current") {
