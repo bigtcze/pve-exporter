@@ -2,7 +2,7 @@
 
 Metrics are exposed at `/metrics` by default. API collectors cover the nodes and resources visible to the configured credentials. ZFS ARC, `/proc/diskstats`, sensors, and SMART describe only the local exporter host. Their `node` labels use the local hostname (SMART uses the script's hostname, preferably an FQDN), which may differ from Proxmox API node names.
 
-Availability depends on ACLs, API fields, guest state, and local data. Partial collector failures do not necessarily fail the HTTP scrape: resource-list failures can produce zero VM/LXC counts, HA lookup failures produce zero HA counts, missing numeric fields can become zero, and other failures omit metrics. Check logs alongside the metrics rather than treating every zero as an observed state.
+Availability depends on ACLs, API fields, guest state, and local data. Partial collector failures do not necessarily fail the HTTP scrape: resource-list failures can produce zero VM/LXC counts, HA lookup failures produce zero HA counts, missing numeric fields can become zero, and other failures omit metrics. Check logs alongside the metrics rather than treating every zero as an observed state. SMART is different: a zero there is the value the drive reported, and an absent field has no series (see [Disk SMART](#disk-smart)).
 
 If authentication or initial node discovery fails, all resource and local hardware collectors are skipped. Only exporter build, status, and scrape-duration metrics are exposed.
 
@@ -226,13 +226,13 @@ Labels: `node`, `device`. These local metrics require readable `/proc/diskstats`
 
 ### Disk SMART
 
-Labels: `node`, `device`, `model`, `serial`, `type`. These metrics require the local data file described in [SMART Setup](../admin/hardware.md#smart). Temperature, power-on hours, written bytes, and available spare are emitted only when positive; NVMe percentage used can be zero.
+Labels: `node`, `device`, `model`, `serial`, `type`. These metrics require the local data file described in [SMART Setup](../admin/hardware.md#smart). Each series is emitted only when the file has its field; a reported 0 is exported as 0. A missing field, such as a disk without a pass/fail result or an NVMe disk without a health log, has no series. See [Missing or Unavailable Inputs](../admin/hardware.md#missing-or-unavailable-inputs).
 
 | Metric | Description |
 |--------|-----------|
 | `pve_disk_temperature_celsius` | Disk temperature in Celsius |
 | `pve_disk_power_on_hours` | Power-on time in hours |
-| `pve_disk_health_status` | 1=healthy, 0=failing; the script defaults to 1 if SMART provides no pass/fail field |
+| `pve_disk_health_status` | 1=healthy, 0=failing; present only when SMART reports a pass/fail result |
 | `pve_disk_data_written_bytes` | Cumulative NVMe written bytes, converted from data units written (512000 bytes per unit) |
 | `pve_disk_available_spare_percent` | NVMe available spare in percent |
 | `pve_disk_percentage_used` | NVMe estimated percentage of endurance used |

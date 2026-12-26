@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -233,8 +234,8 @@ func TestSmartMalformedJSONEmitsNothing(t *testing.T) {
 }
 
 // TestSmartFixtureMetricsAndOmission compares the exact exposition. The SATA disk
-// reports zero temperature and power-on hours and has no NVMe-only fields, so it
-// must produce only the health series: no fabricated zeros.
+// reports zero temperature and power-on hours; those are real values and are
+// exported as 0. It has no NVMe-only fields, so it gets no NVMe series.
 func TestSmartFixtureMetricsAndOmission(t *testing.T) {
 	setSmartPaths(t, writeTestFile(t, "smart.json", smartFixture), filepath.Join(t.TempDir(), "absent"))
 	c := newLocalCollector(t)
@@ -256,9 +257,120 @@ pve_disk_percentage_used{device="nvme0n1",model="Samsung SSD 980",node="pve1",se
 # HELP pve_disk_power_on_hours Disk power on hours
 # TYPE pve_disk_power_on_hours gauge
 pve_disk_power_on_hours{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 12345
+pve_disk_power_on_hours{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-ABC",type="sata"} 0
 # HELP pve_disk_temperature_celsius Disk temperature in Celsius
 # TYPE pve_disk_temperature_celsius gauge
 pve_disk_temperature_celsius{device="nvme0n1",model="Samsung SSD 980",node="pve1",serial="S64ANX0R123",type="nvme"} 41
+pve_disk_temperature_celsius{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-ABC",type="sata"} 0
+`
+	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSmartMetrics), strings.NewReader(want)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSmartScriptExpositionFromRealCollector runs the shipped
+// pve-smart-collector.sh under bash, with stub lsblk, hostname and smartctl, and
+// reads the smart.json it writes with the real collector. The copy differs from
+// the shipped script only in its output directory and smartctl path. A missing
+// bash, python3 or flock fails the test: the script then writes no smart.json, or
+// writes one without disks, and the exact comparison fails.
+func TestSmartScriptExpositionFromRealCollector(t *testing.T) {
+	dir := t.TempDir()
+	binDir := filepath.Join(dir, "bin")
+	fixtureDir := filepath.Join(dir, "smartctl-fixtures")
+	outDir := filepath.Join(dir, "pve-exporter")
+	for _, d := range []string{binDir, fixtureDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stub := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stub(filepath.Join(binDir, "lsblk"), "#!/bin/sh\nprintf 'nvme0n1 disk\\nnvme1n1 disk\\nsda disk\\nsdb disk\\n'\n")
+	stub(filepath.Join(binDir, "hostname"), "#!/bin/sh\necho pve1\n")
+	smartctl := filepath.Join(binDir, "smartctl")
+	// The device is the last argument (-j -a /dev/<disk>). A device without a
+	// fixture makes cat fail, which the script treats as no output for that disk.
+	stub(smartctl, "#!/bin/bash\ncat \""+fixtureDir+"/$(basename -- \"${@: -1}\").json\"\n")
+
+	fixtures := map[string]string{
+		// NVMe with no health log and no smart_status: no series at all.
+		"nvme0n1": `{"model_name": "Samsung SSD 980", "serial_number": "NVME0-SN", "device": {"protocol": "NVMe"}}`,
+		// NVMe with a health log: available spare and percentage used are real zeros,
+		// and smart_status reports failing.
+		"nvme1n1": `{"model_name": "Kingston KC3000", "serial_number": "NVME1-SN", "device": {"protocol": "NVMe"},
+			"smart_status": {"passed": false},
+			"nvme_smart_health_information_log": {"temperature": 35, "power_on_hours": 100,
+				"percentage_used": 0, "available_spare": 0, "data_units_written": 1000}}`,
+		// SATA without smart_status: no health series. Temperature and power-on time
+		// come from their own fields.
+		"sda": `{"model_name": "WDC WD40EFRX", "serial_number": "WD-SDA", "device": {"protocol": "ATA"},
+			"temperature": {"current": 33}, "power_on_time": {"hours": 4000}}`,
+		// SATA with passing smart_status and zero power-on hours. ATA attribute 194 with
+		// raw 0 is not a temperature, so there is no temperature series.
+		"sdb": `{"model_name": "WDC WD40EFRX", "serial_number": "WD-SDB", "device": {"protocol": "ATA"},
+			"smart_status": {"passed": true}, "power_on_time": {"hours": 0},
+			"ata_smart_attributes": {"table": [{"id": 194, "name": "Temperature_Celsius", "raw": {"value": 0}}]}}`,
+	}
+	for name, body := range fixtures {
+		if err := os.WriteFile(filepath.Join(fixtureDir, name+".json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	shipped, err := os.ReadFile("../scripts/pve-smart-collector.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(shipped)
+	for _, path := range []string{"/var/lib/pve-exporter", "/usr/sbin/smartctl"} {
+		if !strings.Contains(script, path) {
+			t.Fatalf("%s not found in pve-smart-collector.sh; update this test", path)
+		}
+	}
+	script = strings.ReplaceAll(script, "/var/lib/pve-exporter", outDir)
+	script = strings.ReplaceAll(script, "/usr/sbin/smartctl", smartctl)
+	scriptPath := filepath.Join(dir, "pve-smart-collector.sh")
+	if err := os.WriteFile(scriptPath, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("bash", scriptPath)
+	cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("pve-smart-collector.sh failed: %v\n%s", err, out)
+	}
+
+	setSmartPaths(t, filepath.Join(outDir, "smart.json"), filepath.Join(dir, "absent"))
+	c := newLocalCollector(t)
+	const want = `
+# HELP pve_disk_available_spare_percent NVMe available spare percentage
+# TYPE pve_disk_available_spare_percent gauge
+pve_disk_available_spare_percent{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 0
+# HELP pve_disk_data_written_bytes Total data written to disk in bytes (NVMe TBW)
+# TYPE pve_disk_data_written_bytes counter
+pve_disk_data_written_bytes{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 5.12e+08
+# HELP pve_disk_health_status Disk health status (1=healthy, 0=failing)
+# TYPE pve_disk_health_status gauge
+pve_disk_health_status{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 0
+pve_disk_health_status{device="sdb",model="WDC WD40EFRX",node="pve1",serial="WD-SDB",type="sata"} 1
+# HELP pve_disk_percentage_used NVMe percentage of life used
+# TYPE pve_disk_percentage_used gauge
+pve_disk_percentage_used{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 0
+# HELP pve_disk_power_on_hours Disk power on hours
+# TYPE pve_disk_power_on_hours gauge
+pve_disk_power_on_hours{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 100
+pve_disk_power_on_hours{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-SDA",type="sata"} 4000
+pve_disk_power_on_hours{device="sdb",model="WDC WD40EFRX",node="pve1",serial="WD-SDB",type="sata"} 0
+# HELP pve_disk_temperature_celsius Disk temperature in Celsius
+# TYPE pve_disk_temperature_celsius gauge
+pve_disk_temperature_celsius{device="nvme1n1",model="Kingston KC3000",node="pve1",serial="NVME1-SN",type="nvme"} 35
+pve_disk_temperature_celsius{device="sda",model="WDC WD40EFRX",node="pve1",serial="WD-SDA",type="sata"} 33
 `
 	if err := testutil.CollectAndCompare(prometheus.CollectorFunc(c.collectSmartMetrics), strings.NewReader(want)); err != nil {
 		t.Fatal(err)

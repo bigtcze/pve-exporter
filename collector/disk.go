@@ -38,18 +38,19 @@ type SmartData struct {
 	Disks     []DiskInfo `json:"disks"`
 }
 
-// DiskInfo represents a single disk's SMART data
+// DiskInfo represents a single disk's SMART data. A nil field was absent from
+// the file (or null), so its series is omitted; a present 0 is exported.
 type DiskInfo struct {
-	Device                string  `json:"device"`
-	Model                 string  `json:"model"`
-	Serial                string  `json:"serial"`
-	Type                  string  `json:"type"`
-	Healthy               int     `json:"healthy"`
-	Temperature           float64 `json:"temperature,omitempty"`
-	PowerOnHours          float64 `json:"power_on_hours,omitempty"`
-	DataWrittenBytes      float64 `json:"data_written_bytes,omitempty"`
-	AvailableSparePercent float64 `json:"available_spare_percent,omitempty"`
-	PercentageUsed        float64 `json:"percentage_used,omitempty"`
+	Device                string   `json:"device"`
+	Model                 string   `json:"model"`
+	Serial                string   `json:"serial"`
+	Type                  string   `json:"type"`
+	Healthy               *int     `json:"healthy,omitempty"`
+	Temperature           *float64 `json:"temperature,omitempty"`
+	PowerOnHours          *float64 `json:"power_on_hours,omitempty"`
+	DataWrittenBytes      *float64 `json:"data_written_bytes,omitempty"`
+	AvailableSparePercent *float64 `json:"available_spare_percent,omitempty"`
+	PercentageUsed        *float64 `json:"percentage_used,omitempty"`
 }
 
 // collectDiskMetrics reads SMART data from JSON file and disk I/O from diskstats
@@ -99,31 +100,23 @@ func (c *ProxmoxCollector) collectSmartMetrics(ch chan<- prometheus.Metric) {
 	// Export metrics for each disk
 	for _, disk := range smartData.Disks {
 		labels := []string{smartData.Hostname, disk.Device, disk.Model, disk.Serial, disk.Type}
-
-		// Health status (always present)
-		ch <- prometheus.MustNewConstMetric(c.diskHealth, prometheus.GaugeValue, float64(disk.Healthy), labels...)
-
-		// Temperature (if available)
-		if disk.Temperature > 0 {
-			ch <- prometheus.MustNewConstMetric(c.diskTemperature, prometheus.GaugeValue, disk.Temperature, labels...)
+		emit := func(desc *prometheus.Desc, vt prometheus.ValueType, v *float64) {
+			if v != nil {
+				ch <- prometheus.MustNewConstMetric(desc, vt, *v, labels...)
+			}
 		}
 
-		// Power on hours (if available)
-		if disk.PowerOnHours > 0 {
-			ch <- prometheus.MustNewConstMetric(c.diskPowerOnHours, prometheus.GaugeValue, disk.PowerOnHours, labels...)
+		// Health status: only when the drive reported a pass/fail result
+		if disk.Healthy != nil {
+			ch <- prometheus.MustNewConstMetric(c.diskHealth, prometheus.GaugeValue, float64(*disk.Healthy), labels...)
 		}
 
-		// NVMe specific metrics
-		if disk.DataWrittenBytes > 0 {
-			ch <- prometheus.MustNewConstMetric(c.diskDataWritten, prometheus.CounterValue, disk.DataWrittenBytes, labels...)
-		}
-
-		if disk.AvailableSparePercent > 0 {
-			ch <- prometheus.MustNewConstMetric(c.diskAvailableSpare, prometheus.GaugeValue, disk.AvailableSparePercent, labels...)
-		}
-
-		if disk.PercentageUsed >= 0 && disk.Type == "nvme" {
-			ch <- prometheus.MustNewConstMetric(c.diskPercentageUsed, prometheus.GaugeValue, disk.PercentageUsed, labels...)
+		emit(c.diskTemperature, prometheus.GaugeValue, disk.Temperature)
+		emit(c.diskPowerOnHours, prometheus.GaugeValue, disk.PowerOnHours)
+		emit(c.diskDataWritten, prometheus.CounterValue, disk.DataWrittenBytes)
+		emit(c.diskAvailableSpare, prometheus.GaugeValue, disk.AvailableSparePercent)
+		if disk.Type == "nvme" {
+			emit(c.diskPercentageUsed, prometheus.GaugeValue, disk.PercentageUsed)
 		}
 	}
 }
