@@ -4,7 +4,7 @@ This guide installs the exporter as a systemd service on a Linux host.
 
 ## Prerequisites
 
-- A Linux host with systemd, Bash, `curl`, `sha256sum`, and `sudo`.
+- A Linux host with systemd, Bash, `curl`, `sha256sum`, and `sudo`. `gh` is optional, for [provenance verification](../development/release.md#verify-build-provenance) before you install.
 - Outbound HTTPS to `github.com` for the release download.
 - Network access from the exporter host to the Proxmox API on TCP `8006`.
 - Root access on a Proxmox VE node, or a web interface login with rights to manage users, ACLs and API tokens, to create the credentials in step 1.
@@ -76,7 +76,9 @@ Choose the release asset for the host architecture. The download below selects i
 | `aarch64` | `pve-exporter-linux-arm64` |
 | `armv7l` | `pve-exporter-linux-armv7` |
 
-The download resolves the latest release once, then fetches the binary and `checksums.txt` from that same release. A download or SHA256 failure stops installation. To verify the download yourself, see [Verifying Release Artifacts](../development/release.md). To pin a specific release, see [update.md](update.md#manual-update).
+Provenance verification is optional, and `gh` can run it on any machine, not only this host; see [Verifying Release Artifacts](../development/release.md) for amd64, arm64 and ARMv7. The block below downloads its own copy of the binary, so verifying a separate download does not cover the installed file. To check the installed file, compare `sha256sum /usr/local/bin/pve-exporter` with the SHA-256 of the file you verified, before you start the service. The last command in the block runs the new binary to print its version; to check the file before it runs at all, leave that command until after the comparison.
+
+The download resolves the latest release once, then fetches the binary and `checksums.txt` from that same release. A download or SHA256 failure stops installation. To pin a specific release, see [update.md](update.md#manual-update).
 
 ```bash
 sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin pve-exporter

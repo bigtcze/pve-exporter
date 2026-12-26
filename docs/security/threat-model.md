@@ -1,8 +1,8 @@
 # Threat Model and Assurance Notes
 
-This document describes the security assumptions, trust boundaries, and mitigations of pve-exporter as implemented on branch `feat/openssf-readiness-11` (pre-merge). It is an assurance aid for operators and reviewers. Each mitigation is traced to code and to tests. It does not claim that the project is certified or independently audited.
+This document describes the security assumptions, trust boundaries, and mitigations of pve-exporter on the default branch `main` (commit `540dcba`, checked 2026-12-26). It is an assurance aid for operators and reviewers. Each mitigation is traced to code and to tests. It does not claim that the project is certified or independently audited.
 
-Compatibility: this document describes existing behaviour. Issue #11 changed the self-update and release build code (size limits, reproducible static builds); no published metric, configuration key, CLI flag or asset name changed.
+Compatibility: this document describes current behaviour. The two security-relevant changes in v1.15.0, bounded self-update downloads and the static release build, did not change any published metric, configuration key, CLI flag or asset name.
 
 ## Assets
 
@@ -73,14 +73,14 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 - Requests are attempted at most 3 times (`maxRetries`). Transport errors and `5xx` responses wait with exponential backoff from 100 ms. A `401` triggers re-authentication and an immediate retry, without backoff.
 - A token-bucket limiter (10 requests/s, burst 10) gates API requests (`rate.NewLimiter` in `collector/collector.go`).
 - Each request has the configured timeout (default 30 s) applied through a context (`collector/api.go`).
-- Tests cover oversize responses and the retry paths listed above; the limiter and timeouts are exercised indirectly. **Residual risk:** the limiter and per-request timeout have no dedicated test.
+- Tests cover oversize responses and the retry paths listed above. **Residual risk:** the token-bucket limiter (`collector/collector.go`) and the per-request timeout have no dedicated test.
 
 ### 7. Optional privileged SMART helper
 
 - `scripts/pve-smart-collector.sh` runs as root from `/etc/cron.d` and writes `/var/lib/pve-exporter/smart.json`. The exporter does **not** run as root and does not execute the helper (see `.agents/ARCHITECTURE.md`).
 - The exporter reads the file with `os.ReadFile` after `os.Stat`. It skips files whose modification time is more than **10 minutes** old (`smartDataMaxAge`, `collector/disk.go`), logs and omits metrics on read or JSON errors, and emits no series for a missing file. Tests: `TestSmartMissingFileIsSilent`, `TestSmartStaleFileIsSkipped`, `TestSmartMalformedJSONEmitsNothing`, `TestSmartFixtureMetricsAndOmission` (`collector/local_sources_test.go`).
 - The helper writes with mode `0644`, so any local user can read the file. Metrics are local observability data, not secrets, but disk serial numbers are present.
-- **Residual risk:** the SMART JSON size is **not bounded**: `collectSmartMetrics` calls `os.ReadFile` with no limit. A huge file written by a process with write access to `/var/lib/pve-exporter` could consume memory. Write access to that directory is root-only in the documented installation. Bounding this is a recommended follow-up, not done in this change.
+- **Residual risk:** the SMART JSON size is **not bounded**: `collectSmartMetrics` calls `os.ReadFile` with no limit. A huge file written by a process with write access to `/var/lib/pve-exporter` could consume memory. Write access to that directory is root-only in the documented installation. Bounding this is a recommended follow-up.
 - **Residual risk:** the helper's parsing is tested only with fixtures. `TestSmartScriptExpositionFromRealCollector` (`collector/local_sources_test.go`) runs the shipped script under bash, with stub `smartctl`, `lsblk` and `hostname`, and compares the exposition that the real collector reads from its output. Still not covered: real `smartctl` output from other drives and smartctl versions, the real `lsblk` and `hostname`, lock contention between runs, and the root cron installation.
 
 ### 8. Sensors command
@@ -101,14 +101,14 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 - The binary and `checksums.txt` are fetched from the same release, over HTTPS, from `api.github.com` and `github.com`. The updater verifies SHA-256 against `checksums.txt` before replacing the executable; a missing checksum entry or missing checksums file aborts the update (`SelfUpdate`, `verifyChecksum`, `downloadChecksums`).
 - Downloads are bounded: release JSON 1 MiB, `checksums.txt` 1 MiB, binary 256 MiB, with explicit errors when exceeded (`readLimited`, `maxReleaseJSONBytes`, `maxChecksumsBytes`, `maxBinaryBytes`). Tests: `TestCheckLatestVersion` (oversize), `TestDownloadChecksums` (oversize), `TestDownloadBinary` (oversize).
 - Before replacement, the new binary is run with `--version`, then `--help`. If both fail, a `file` output check is used as a fallback (`verifyBinary`). This is a basic sanity check, not an authenticity check.
-- **Residual risk:** the checksum and the binary come from the **same release channel**. A compromised GitHub release (or account) can publish a matching pair. The updater does not verify a signature. Mitigations available to operators: verify GitHub build provenance with `gh attestation verify` on releases built after this change, or compare with a reproduced build (see [Verifying Release Artifacts](../development/release.md)). The updater itself does not perform attestation verification.
+- **Residual risk:** the checksum and the binary come from the **same release channel**. A compromised GitHub release (or account) can publish a matching pair. The updater does not verify a signature. Mitigations available to operators: verify GitHub build provenance with `gh attestation verify` (v1.15.0 and later), or compare with a rebuild (see [Verifying Release Artifacts](../development/release.md)). The updater itself does not perform attestation verification.
 - **Residual risk:** the ARMv7 asset-name mismatch (`pve-exporter-linux-arm` vs `pve-exporter-linux-armv7`) means ARMv7 self-update fails safely by not finding an asset; it is a documented limitation.
 
 ### 11. Release artifacts and build pipeline
 
-- Release binaries are built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and fixed build metadata by `scripts/build-release.sh`. `scripts/check-reproducible.sh` compares two independent builds. Releases built after this change are attested with `actions/attest-build-provenance`.
+- Release binaries are built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and fixed build metadata by `scripts/build-release.sh`. `scripts/check-reproducible.sh` compares two independent builds of committed HEAD. Releases from v1.15.0 are attested with `actions/attest-build-provenance`, and v1.17.0 also publishes a provenance bundle.
 - Workflow permissions are read-only by default. The `build` job is read-only; the `release` job, which runs only for `v*` tags, requests `contents: write`, `id-token: write`, `attestations: write` and `actions: read` (to confirm the tagged commit's `required` CI run) for release creation and attestation. Third-party actions are pinned to full commit SHAs. Dependency vulnerabilities are checked with `govulncheck` (CI `security` job); static analysis with `gosec`; secret leakage with `gitleaks`.
-- **Residual risk:** tags are annotated but **not GPG-signed**, and releases published before this change were not reproducible or attested.
+- **Residual risk:** tags are annotated but **not GPG-signed**. Releases before v1.15.0 (including v1.14.4) have no attestation, and they predate the static reproducible build script (`scripts/build-release.sh`, first in v1.15.0). The v1.14.4 amd64 binary is dynamically linked, so a rebuild does not match its published checksums.
 
 ### 12. Secrets in source control
 
@@ -120,13 +120,13 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 | Gap | Status |
 |-----|--------|
 | SMART JSON size not bounded | Open, recommended follow-up |
-| No signature verification inside the updater | Accepted; mitigated by attestations and reproducible builds for new releases |
+| No signature verification inside the updater | Accepted; mitigated by attestations (v1.15.0 and later) and rebuilds from the tag |
 | Config files are not permission-enforced | Accepted; warning only |
 | Metrics endpoint is unauthenticated plain HTTP | Documented; operator must isolate |
 | `insecure_skip_verify` defaults to `true` | Documented compatibility default |
-| Limiter and per-request timeout lack dedicated tests | Open, test gap |
+| Rate limiter and per-request timeout lack dedicated tests | Open, test gap |
 | Tags are not GPG-signed | Open |
 
 ## Compatibility
 
-This document changes no published behaviour. Security-relevant behaviour changes made under issue #11 are the bounded self-update downloads and the static release build; both are described in [update.md](../admin/update.md) and [release.md](../development/release.md). Listing them in the release notes of the release that includes them is an owner action, not yet a repository guarantee.
+This document changes no published behaviour. The security-relevant changes are the bounded self-update downloads and the static release build; both are described in [update.md](../admin/update.md) and [release.md](../development/release.md).

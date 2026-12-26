@@ -44,7 +44,7 @@ Out of scope:
 
 ## Verifying Releases
 
-Release binaries are published with `checksums.txt`. Releases built after the attestation change include GitHub build provenance; see [Verifying Release Artifacts](../docs/development/release.md) for the `gh attestation verify` command.
+Each release publishes `checksums.txt`. Releases from v1.15.0 include GitHub build provenance attestations, and v1.17.0 also publishes a provenance bundle. See [Verifying Release Artifacts](../docs/development/release.md) for the `gh attestation verify` commands.
 
 ## Further Reading
 
