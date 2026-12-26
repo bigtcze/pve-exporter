@@ -11,12 +11,14 @@ Releases from v1.17.0 publish five assets:
 | `pve-exporter-linux-amd64` | Binary for `x86_64` |
 | `pve-exporter-linux-arm64` | Binary for `aarch64` |
 | `pve-exporter-linux-armv7` | Binary for `armv7l` |
-| `checksums.txt` | SHA-256 sums of the three binaries |
+| `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files |
 | `release-provenance.intoto.jsonl` | Sigstore bundle with the build provenance, for verification without fetching it from GitHub |
+
+From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total, with the three binaries) and covered by the same provenance. No published release has them yet, so nothing below has been checked against a published package. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
 
 v1.15.0 and v1.16.0 publish the first four. v1.14.4 publishes the same four but has no provenance attestation. Release tags are annotated and not GPG-signed.
 
-Self-update and the manual update steps in [update.md](../admin/update.md) check the downloaded binary's SHA-256 against that release's `checksums.txt`.
+Self-update and the manual update steps in [update.md](../admin/update.md) check the downloaded binary's SHA-256 against that release's `checksums.txt`. The Debian package is not checked by self-update; it is installed with `apt`, and [update.md](../admin/update.md#debian-package) describes the verification.
 
 ## Download the release files
 
@@ -79,7 +81,7 @@ Provenance verification does not replace the checksum check; run both.
 
 ## Rebuild and compare
 
-Release binaries are built by [`scripts/build-release.sh`](../../scripts/build-release.sh) with `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`, and a build date taken from the commit time. The Go toolchain is the one `mise install` selects from `go.mod`. To rebuild a tag and compare it with the published `checksums.txt`:
+Release binaries are built by [`scripts/build-release.sh`](../../scripts/build-release.sh) with `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`, and a build date taken from the commit time. The Go toolchain is the one `mise install` selects from `go.mod`. From the first release with packages, the same script packages each binary as a `.deb` with nFPM, pinned in `mise.toml` and installed by `mise install`, using the commit time as `SOURCE_DATE_EPOCH`. The package build needs no Docker. To rebuild a tag and compare it with the published `checksums.txt`:
 
 ```bash
 git clone --branch vX.Y.Z https://github.com/bigtcze/pve-exporter.git
@@ -91,6 +93,8 @@ diff "$HOME/pve-exporter-rebuild/checksums.txt" /path/to/downloaded/checksums.tx
 
 `diff` prints nothing and exits 0 when the checksums match. On 2026-12-26, this block was run on linux/amd64 with a temporary directory in place of `$HOME`. The rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) matched their published `checksums.txt`. v1.14.4 was not rebuilt.
 
+The rebuild comparison above covers the binaries in `checksums.txt`. Rebuilding a `.deb` and comparing it with the published package is not documented here, because no published package exists yet to compare against. `mise run check-deb` tests the packages on the host and in a container; see [testing.md](testing.md#package-check).
+
 `mise run repro` is a different check. It builds HEAD of your checkout twice with [`scripts/check-reproducible.sh`](../../scripts/check-reproducible.sh) and fails unless both builds are byte-identical. It uses only committed content, not uncommitted changes, and the version string `v0.0.0-repro`, so its checksums do not match a published release. Use the block above to compare with a published release.
 
 ## Static linking and name resolution
@@ -101,4 +105,6 @@ The arm64 and armv7 binaries were already statically linked in v1.14.4. The v1.1
 
 ## What release.yml checks
 
-`.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it verifies each binary and `checksums.txt` against the bundle. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
+`.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it attests the three binaries, the three `.deb` files and `checksums.txt`, and verifies each one against the bundle. The `.deb` files are named with the version from the tag, without the `v`. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
+
+The `required` workflow runs the package check, `mise run check-deb`, as its `debian-package` job, and the `required` aggregate fails if that job does not succeed.

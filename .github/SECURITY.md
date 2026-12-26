@@ -14,7 +14,7 @@ Do not open a public issue, pull request or discussion for a suspected vulnerabi
 
 Include, where you can:
 
-- the exporter version (`pve-exporter -version`) and how it was installed (release binary, self-update, or built from source);
+- the exporter version (`pve-exporter -version`) and how it was installed (release binary, self-update, Debian package, or built from source);
 - the affected component (exporter HTTP endpoints, Proxmox API client, local SMART or sensor collectors, self-update, release artifacts, or CI);
 - a description of the impact and the steps or a minimal configuration needed to reproduce it;
 - any proof-of-concept code, redacted logs or metrics output. **Do not send real Proxmox API tokens, passwords, or production metrics dumps.** Redact hostnames and credentials.

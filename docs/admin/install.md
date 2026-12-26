@@ -66,7 +66,62 @@ Any valid login can read `/nodes` and the node certificate information (`pve_cer
 
 Without `Sys.Audit` on `/nodes/{node}`, Proxmox still lists the node but omits its uptime, CPU and memory values. The exporter then emits `pve_node_uptime_seconds`, `pve_node_cpu_load`, `pve_node_cpus_total` and `pve_node_memory_*` as `0`. These zeros are not measurements.
 
+## Install the Debian Package
+
+Use this path on Debian or a Debian-based system with amd64, arm64 or armhf. The package installs the binary, the unit, the service account and the configuration skeleton. It does not install the SMART script, which is in [hardware.md](hardware.md#smart).
+
+Complete [step 1](#1-create-a-proxmox-user-and-api-token) first, because the configuration needs the token. The `.deb` files are attached to releases from the first release after v1.17.0. No published release has them yet, so the download below fails with HTTP 404 until one does.
+
+Download the package for this host and `checksums.txt` from the same release, and verify the SHA-256 before you install:
+
+```bash
+repo=https://github.com/bigtcze/pve-exporter
+release_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
+release=${release_url##*/}
+deb="pve-exporter_${release#v}_$(dpkg --print-architecture).deb"
+base="$repo/releases/download/$release"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+curl -fsSLO "$base/$deb"
+curl -fsSLO "$base/checksums.txt"
+grep "  ${deb}$" checksums.txt | sha256sum --check --strict -
+sudo apt install ./"$deb"
+```
+
+`dpkg --print-architecture` prints `amd64`, `arm64` or `armhf`. `apt install` needs the `./` prefix so that it reads the local file. The package is not in an APT repository, so `apt upgrade` does not find new releases; see [update.md](update.md#debian-package).
+
+The install creates the account and `/etc/pve-exporter/config.yml` with placeholder values, and it does not enable or start the service. Then:
+
+1. Edit the configuration, as in [step 3](#3-create-the-configuration). Set `host` and the token secret. Use `sudoedit`, which keeps the owner and mode the package set:
+
+   ```bash
+   sudoedit /etc/pve-exporter/config.yml
+   ```
+
+2. Enable and start the service:
+
+   ```bash
+   sudo systemctl enable --now pve-exporter
+   ```
+
+3. Check it with [step 5](#5-start-verify-and-scrape).
+
+The package does not overwrite `config.yml` on upgrade. Compare your file with `/usr/share/pve-exporter/config.example.yml` when a release adds options; see [update.md](update.md#debian-package).
+
+| Path | Owner and mode | Purpose |
+|------|----------------|---------|
+| `/usr/bin/pve-exporter` | `root:root` `0755` | Binary |
+| `/usr/lib/systemd/system/pve-exporter.service` | `root:root` `0644` | Unit file (the package's copy; do not copy the step 4 unit into `/etc`) |
+| `/usr/share/pve-exporter/config.example.yml` | `root:root` `0644` | Annotated example, for comparison |
+| `/etc/pve-exporter/config.yml` | `root:pve-exporter` `0640` | Configuration with credentials, created on first install |
+| `/etc/pve-exporter/` | `root:pve-exporter` `0750` | Configuration directory |
+
+The package refuses to install over a manual installation, and it has no migration of its own. To move an existing manual installation to the package, see [Migrate a Manual Installation](#migrate-a-manual-installation).
+
 ## 2. Install the Binary and Service Account
+
+On Debian and Debian-based systems, the [Debian package](#install-the-debian-package) installs the binary, the unit and the service account in one step, and it also creates the configuration in step 3 and the unit in step 4. Use the package or the manual steps below, not both. The rest of this step describes the manual install.
 
 Choose the release asset for the host architecture. The download below selects it from `uname -m`:
 
@@ -245,13 +300,95 @@ If a guest or storage you expect is missing, compare it with the ACL table in st
 
 Next, add the Prometheus scrape job in [prometheus.md](prometheus.md).
 
+## Migrate a Manual Installation
+
+Use this to replace a manual installation, from [step 2](#2-install-the-binary-and-service-account) and [step 4](#4-create-the-systemd-service), with the Debian package. The package refuses to install while `/usr/local/bin/pve-exporter` or a unit in `/etc/systemd/system` exists, and a refused install changes nothing. The steps keep the configuration, the drop-ins and the service account, so the exporter keeps its settings.
+
+1. Back up the configuration and drop-ins. They hold the token secret, so keep the backup root-only:
+
+   ```bash
+   sudo install -d -m 0700 /root/pve-exporter-migration
+   sudo cp -a /etc/pve-exporter /root/pve-exporter-migration/pve-exporter-config
+   if [ -d /etc/systemd/system/pve-exporter.service.d ]; then
+     sudo cp -a /etc/systemd/system/pve-exporter.service.d /root/pve-exporter-migration/
+   fi
+   ```
+
+2. Stop the service and stop it from starting again:
+
+   ```bash
+   sudo systemctl disable --now pve-exporter
+   ```
+
+3. Move the manual unit and binary out of the way. Do not move them into a systemd directory or a directory on `PATH`:
+
+   ```bash
+   sudo install -d -m 0700 /root/pve-exporter-migration/manual
+   sudo mv /etc/systemd/system/pve-exporter.service /usr/local/bin/pve-exporter /root/pve-exporter-migration/manual/
+   sudo systemctl daemon-reload
+   ```
+
+4. Check the drop-ins. A drop-in that sets `ExecStart` to `/usr/local/bin/pve-exporter` would start the moved binary. Remove that line, or change it to `/usr/bin/pve-exporter`. The packaged unit already runs `/usr/bin/pve-exporter -config /etc/pve-exporter/config.yml`:
+
+   ```bash
+   sudo grep -rn '^ExecStart' /etc/systemd/system/pve-exporter.service.d/ || true
+   ```
+
+   A drop-in that sets only `Environment=` or the CA file (see [configuration.md](configuration.md#verified-proxmox-ca-setup)) needs no change.
+
+5. Install the package, as in [Install the Debian Package](#install-the-debian-package). The install keeps `/etc/pve-exporter/config.yml` and the existing account. It does not enable the service.
+
+6. Compare the option names in `/etc/pve-exporter/config.yml` with `/usr/share/pve-exporter/config.example.yml`. Compare the names only, not the values, because the file holds secrets. Add any new option that you need.
+
+7. Enable and start the service, then verify it as in [Verify the Running Version](update.md#verify-the-running-version):
+
+   ```bash
+   sudo systemctl enable --now pve-exporter
+   /usr/bin/pve-exporter -version
+   ```
+
+8. After the new service is verified, delete the moved binary and unit. Delete the whole backup directory only when you no longer need the old configuration, because it holds the token secret:
+
+   ```bash
+   sudo rm -rf /root/pve-exporter-migration/manual
+   ```
+
+**To return to the manual installation** if the package does not work (only before step 8 has deleted the saved files), stop the service, remove the package (this keeps the configuration and the account), and move the saved files back:
+
+```bash
+sudo systemctl disable --now pve-exporter
+sudo apt-get remove -y pve-exporter
+sudo mv /root/pve-exporter-migration/manual/pve-exporter /usr/local/bin/pve-exporter
+sudo mv /root/pve-exporter-migration/manual/pve-exporter.service /etc/systemd/system/pve-exporter.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now pve-exporter
+```
+
+If you changed a drop-in in step 4, copy the saved version back from `/root/pve-exporter-migration/pve-exporter.service.d/` before you enable the service. Do not run `apt-get purge` for this, because purge deletes `config.yml`.
+
 ## Removal
 
 Removal has a required service cleanup and optional steps for configuration, backups, the SMART job, the service account and the Proxmox token. Run the blocks in order. This guide, [configuration.md](configuration.md), [hardware.md](hardware.md) and [update.md](update.md) create the paths these blocks remove. Skipping an optional block leaves the others valid. The service account block changes the group of any kept files, as described there.
 
+### Debian Package
+
+For a package install, use the package manager instead of the service cleanup below. `apt-get remove` stops and disables the service and removes the unit and the binary. It keeps `/etc/pve-exporter`, the service account, the drop-ins and the backups:
+
+```bash
+sudo apt-get remove pve-exporter
+```
+
+`apt-get purge` also deletes `/etc/pve-exporter/config.yml`, which holds the token secret or password, and removes `/etc/pve-exporter` only if it is then empty. It keeps any other file you added there, the account, the drop-ins, `/var/backups/pve-exporter` and `/var/lib/pve-exporter`. Run the optional blocks below for those:
+
+```bash
+sudo apt-get purge pve-exporter
+```
+
+Then run the optional blocks below in order, as needed: configuration and backups, the service account and the Proxmox token. The configuration and SMART blocks apply to package installs too.
+
 ### Service Cleanup
 
-This stops the service and removes the unit, its drop-in directory and the binary. The drop-in directory exists only if you set up the CA or ran `systemctl edit` in [configuration.md](configuration.md); the block removes every drop-in in it. This block keeps the configuration and any backups.
+This applies to a manual installation. It stops the service and removes the unit, its drop-in directory and the binary. The drop-in directory exists only if you set up the CA or ran `systemctl edit` in [configuration.md](configuration.md); the block removes every drop-in in it. This block keeps the configuration and any backups.
 
 ```bash
 sudo systemctl disable --now pve-exporter

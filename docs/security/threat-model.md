@@ -10,7 +10,7 @@ Compatibility: this document describes current behaviour. The two security-relev
 - **Session tickets and CSRF tokens**: short-lived values obtained from the Proxmox API when password authentication is used.
 - **Metrics data**: cluster, node, guest, storage and hardware observability.
 - **Executable integrity**: the installed binary and its update path.
-- **Release artifacts**: binaries and `checksums.txt` published on GitHub Releases.
+- **Release artifacts**: binaries, `checksums.txt` and, from the first release after v1.17.0, Debian packages published on GitHub Releases.
 - **Local SMART data**: `/var/lib/pve-exporter/smart.json`, written by a separate helper.
 
 ## Actors
@@ -28,6 +28,7 @@ Compatibility: this document describes current behaviour. The two security-relev
 3. Exporter → local filesystem and kernel interfaces (`/proc`, `/var/lib/pve-exporter/smart.json`, `/usr/bin/sensors`).
 4. Exporter → GitHub (release API and asset downloads) during `-selfupdate`.
 5. Root-owned helper → SMART JSON file (separate privileged producer).
+6. Debian package → root. The maintainer scripts (`packaging/debian/*.sh`) run as root during install, upgrade and removal. They create the service account and the configuration, and they do not enable or start the service. Their trust comes from the release that carries the `.deb`, which is attested.
 
 ## Mitigations and Residual Risks by Area
 
@@ -94,6 +95,7 @@ Compatibility: this document describes current behaviour. The two security-relev
 - The download goes to a temporary file created in the **same directory** as the executable (`os.CreateTemp`), so the final step is a same-filesystem `os.Rename`. The new file is `chmod 0755` (gosec G302 is suppressed with this justification).
 - On checksum or validation failure, the temporary file is removed. The original executable is renamed to `.bak`, the new file is renamed into place, and the backup is removed on success. If the install step fails, the backup is restored (`replaceExecutable`).
 - Tests (`selfupdate_test.go`): `TestDownloadBinary` (temp file location, cleanup on non-200 and oversize), `TestReplaceExecutable` (success, restore on install failure, backup failure), `TestSelfUpdateFailurePaths` and `TestSelfUpdateNegativePaths` (the original executable is byte-identical and no temporary files remain after failures), `TestResolveExecutablePathFollowsSymlink` and `TestResolveExecutablePathMissingFile` (symlink resolution and error path), and `TestGetExecutablePathResolves` (absolute path of the running test binary).
+- **Package guard:** before any network access or file change, `ensureNotPackageManaged` runs `dpkg-query -S` on the executable. A package-owned binary is refused, so self-update cannot replace a file that dpkg tracks. Exit status 1 means not owned, and a missing `dpkg-query` means no dpkg. Any other failure fails closed. Tests: `TestSelfUpdateDpkgOwnership` (`selfupdate_test.go`), which also checks that a refusal makes no HTTP request.
 - **Residual risk:** there is no rollback copy after success; the `.bak` is deleted. Restoring an older release is a manual step documented in [update.md](../admin/update.md).
 
 ### 10. Self-update integrity

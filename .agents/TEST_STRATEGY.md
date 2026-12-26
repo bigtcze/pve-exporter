@@ -5,6 +5,7 @@
 - `mise run lint`: pinned golangci-lint.
 - `mise run lint-shell`: pinned actionlint (workflows, including ShellCheck on `run:` blocks) and ShellCheck on tracked `*.sh` files.
 - `mise run build`: compile the exporter.
+- `mise run check-deb` (required CI `debian-package` job, needs Docker): builds two package versions and tests install, upgrade, rollback, removal and purge under systemd in a disposable Debian container.
 - An applicable test failure is a release blocker; don't skip it or replace behavior tests with superficial mocks of the functions under test.
 
 ## Deterministic Proxmox API tests

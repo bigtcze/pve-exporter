@@ -31,6 +31,8 @@ Combine the signals to find the section to read:
 | `/health` 200, `pve_exporter_up 1`, some series missing | Authentication works. One collector failed or lacks a privilege | The journal line that names the collector, then [API 403](#api-403), [Missing VM or container data](#missing-vm-or-container-data), [Absent SMART readings](#absent-smart-readings) or [Absent sensor readings](#absent-sensor-readings) |
 | `/health` 200, Prometheus `up` 0 | The scrape failed or timed out | [Service running but metrics missing](#service-running-but-metrics-missing) |
 | Prometheus `up` 1, Grafana panels empty | The data was scraped. The problem is in the dashboard or query | [Grafana "No data"](#grafana-no-data) |
+| `apt` refuses to install the package with `refusing to install` | A manual binary or unit exists in a path the package owns | [Package install refused](#package-install-refused) |
+| `-selfupdate` says the binary is `owned by a Debian package`, or `cannot determine whether` | Self-update stops before it changes anything | [Failed self-update](#failed-self-update) |
 | `-version` and the running service report different versions | The binary was replaced, but the service runs the old one | [Stale running version](#stale-running-version) |
 | Cluster totals are too high | Two full exporters return the same cluster data | [Duplicate cluster totals](#duplicate-cluster-totals) |
 | A metric reads 0 with no error | The zero may mean "not known" | [Zeros that are not measurements](#zeros-that-are-not-measurements) |
@@ -292,13 +294,30 @@ Corrective action, by result:
 - **A rate panel is empty after a restart:** wait for at least two samples in the last five minutes. See [Verify Actual Data](grafana.md#verify-actual-data).
 - **A panel shows wrong data although its query returns values:** see [Known Panel Limitation](grafana.md#known-panel-limitation).
 
+## Package install refused
+
+Diagnostic: the install prints `refusing to install; these paths exist and are not owned by a package`, followed by the paths. Nothing is changed. These commands change nothing:
+
+```bash
+ls -l /etc/systemd/system/pve-exporter.service /usr/local/lib/systemd/system/pve-exporter.service /usr/local/bin/pve-exporter /usr/bin/pve-exporter 2>&1
+systemctl cat pve-exporter --no-pager
+```
+
+Interpret the result:
+
+- **A manual binary or unit in `/usr/local/bin` or `/etc/systemd/system`.** This is a manual installation. Follow [Migrate a Manual Installation](install.md#migrate-a-manual-installation), which moves these files aside before the install.
+- **A unit in `/etc/systemd/system` on a reinstall.** The package is removed, and an operator unit is left in `/etc/systemd/system`, for example from `systemctl edit --full`. That unit would shadow the packaged one. Remove it, or move it aside, then run `sudo systemctl daemon-reload` and install again. Drop-ins in `pve-exporter.service.d` do not block the install.
+- **A file at `/usr/bin/pve-exporter` or in `/usr/lib/systemd/system`, not from the package.** Move it aside in the same way.
+
+An upgrade is not checked, and an install over an existing package is not refused. A full override in `/etc/systemd/system` still shadows the packaged unit after an upgrade. Check it with `systemctl cat pve-exporter --no-pager`, which shows the file that is used.
+
 ## Failed self-update
 
 Self-update replaces the binary on disk. It runs when you start the exporter with `-selfupdate`. Run it in a terminal as root, so you can read its messages. A failure ends with `self-update failed` and the reason, and exit status 1.
 
 A failure before the binary is replaced leaves the installed binary and the running service unchanged. The new binary is first written to a temporary file in the same directory. The exporter removes that file when a later check fails.
 
-Diagnostic: these commands change nothing.
+Diagnostic: these commands change nothing. They assume the manual installation in `/usr/local/bin`. For a package install, use `command -v pve-exporter` and `dpkg-query -S "$(command -v pve-exporter)"` in place of the first two paths.
 
 ```bash
 /usr/local/bin/pve-exporter -version
@@ -313,6 +332,8 @@ Messages, grouped by the next step:
 
 | Message | Next step |
 |---------|-----------|
+| `refusing self-update: ... is owned by a Debian package` | The binary came from the `.deb`. Self-update never replaces it. Install the new `.deb` with `sudo apt install ./pve-exporter_<version>_<arch>.deb`, as in [Debian Package](update.md#debian-package). Nothing was downloaded or changed |
+| `refusing self-update: cannot determine whether ... is owned by a package` | `dpkg-query` failed in a way other than "not owned", for example because the dpkg lock or database is busy, or it timed out after 10 seconds. Nothing was changed. Wait, check `sudo dpkg --audit`, then retry. If the binary is not from a package, use [Manual Update](update.md#manual-update) |
 | `failed to check for updates`, `failed to query GitHub API`, `GitHub API returned status`, `failed to download binary`, or `download failed with status ...` | GitHub is unreachable, rate-limited, or refused the download. Retry later, or use [Manual Update](update.md#manual-update) |
 | `refusing update: latest release tag ... is not a stable vMAJOR.MINOR.PATCH version` | The latest tag is a prerelease or not canonical. Nothing is downloaded. Use [Manual Update](update.md#manual-update) with a stable tag |
 | `cannot compare current version ...` | The version of the binary you invoked is not a valid version. Use [Manual Update](update.md#manual-update) |
@@ -342,13 +363,13 @@ sudo systemctl show -p ExecStart -p MainPID pve-exporter
 sudo ss -ltnp 'sport = :9221'
 ```
 
-Expected result: the `-version` output and the `version` label of `pve_exporter_build_info` match the release you installed. `ExecStart` names `/usr/local/bin/pve-exporter`, and the `MainPID` is the process that listens on port 9221.
+Expected result: the `-version` output and the `version` label of `pve_exporter_build_info` match the release you installed. `ExecStart` names `/usr/local/bin/pve-exporter` for a manual install, or `/usr/bin/pve-exporter` for the Debian package, and the `MainPID` is the process that listens on port 9221.
 
 `-version` reads the binary on disk. `pve_exporter_build_info` describes the running process. They differ after an update that was not followed by a restart.
 
 Interpret the result:
 
-- **The versions differ and `ExecStart` names another path.** The unit starts a different binary. Correct the path in the unit with `sudo systemctl edit --full pve-exporter`, then run `sudo systemctl daemon-reload` and restart.
+- **The versions differ and `ExecStart` names another path.** The unit starts a different binary. For a package install, a full override in `/etc/systemd/system/pve-exporter.service` shadows the packaged unit; remove that file and run `sudo systemctl daemon-reload`. Otherwise, correct the path in the unit with `sudo systemctl edit --full pve-exporter`, then run `sudo systemctl daemon-reload` and restart.
 - **The `ss` output names a process other than the `MainPID`.** Another process holds port 9221, and the scrape reaches that process. Stop that process, or change `listen_address`, then restart the service.
 - **`-version` and `pve_exporter_build_info` both show the old release.** The binary was not replaced: either the update did not run, or it failed before replacement. Read the messages in [Failed self-update](#failed-self-update), then install the release again. Use [Manual Update](update.md#manual-update) if self-update keeps failing.
 - **The versions still differ after a restart, and `ExecStart` and the listener are correct.** Confirm that the restart succeeded: `sudo systemctl is-active pve-exporter` should print `active`, and the last `starting pve-exporter` line in `sudo journalctl -u pve-exporter -n 50 --no-pager` carries the version it started with. If the unit is not `active`, or the line is missing or shows the old version, read the journal for the error.
