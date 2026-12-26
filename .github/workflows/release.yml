@@ -89,6 +89,8 @@ jobs:
           RELEASE_NAME=$(scripts/release-notes.sh "$TAG_NAME" "$RUNNER_TEMP/release-notes.md")
           echo "Extracted Name: $RELEASE_NAME"
           echo "name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
+          # Validated above as vMAJOR.MINOR.PATCH; the Debian version is the same without v.
+          echo "deb_version=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Require green required CI for tagged commit
         env:
@@ -110,19 +112,6 @@ jobs:
           name: dist
           path: dist
 
-      - name: Derive Debian package version
-        id: deb
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          # The tag was validated as vMAJOR.MINOR.PATCH above; the Debian version is the same without v.
-          if [[ ! "$TAG_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::unexpected tag '$TAG_NAME' for a Debian version" >&2
-            exit 1
-          fi
-          echo "version=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - name: Attest build provenance
         id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -131,9 +120,9 @@ jobs:
             dist/pve-exporter-linux-amd64
             dist/pve-exporter-linux-arm64
             dist/pve-exporter-linux-armv7
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_amd64.deb
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_arm64.deb
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_armhf.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_amd64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_arm64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_armhf.deb
             dist/checksums.txt
 
       - name: Verify portable release provenance
@@ -141,7 +130,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
-          DEB_VERSION: ${{ steps.deb.outputs.version }}
+          DEB_VERSION: ${{ steps.release_notes.outputs.deb_version }}
         run: |
           set -euo pipefail
           bundle="dist/release-provenance.intoto.jsonl"
@@ -163,9 +152,9 @@ jobs:
             dist/pve-exporter-linux-amd64
             dist/pve-exporter-linux-arm64
             dist/pve-exporter-linux-armv7
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_amd64.deb
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_arm64.deb
-            dist/pve-exporter_${{ steps.deb.outputs.version }}_armhf.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_amd64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_arm64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_armhf.deb
             dist/checksums.txt
             dist/release-provenance.intoto.jsonl
           fail_on_unmatched_files: true
