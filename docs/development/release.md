@@ -1,26 +1,85 @@
 # Verifying Release Artifacts
 
-How releases are published is described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
+How releases are published is described in [GOVERNANCE.md](../../GOVERNANCE.md#releases). The commands below were run on 2026-12-26 with GitHub CLI 2.108.0 unless a version is named.
 
-Each release publishes `pve-exporter-linux-amd64`, `pve-exporter-linux-arm64`, `pve-exporter-linux-armv7`, and `checksums.txt`. Self-update and the manual update steps in [update.md](../admin/update.md) both check the binary's SHA256 against that release's `checksums.txt`.
+## What a release contains
 
-To check a download yourself, run this in the directory that holds the binary and its `checksums.txt`, replacing the asset name with the one you downloaded:
+Releases from v1.17.0 publish five assets:
+
+| Asset | Contents |
+|-------|----------|
+| `pve-exporter-linux-amd64` | Binary for `x86_64` |
+| `pve-exporter-linux-arm64` | Binary for `aarch64` |
+| `pve-exporter-linux-armv7` | Binary for `armv7l` |
+| `checksums.txt` | SHA-256 sums of the three binaries |
+| `release-provenance.intoto.jsonl` | Sigstore bundle with the build provenance, for verification without fetching it from GitHub |
+
+v1.15.0 and v1.16.0 publish the first four. v1.14.4 publishes the same four but has no provenance attestation. Release tags are annotated and not GPG-signed.
+
+Self-update and the manual update steps in [update.md](../admin/update.md) check the downloaded binary's SHA-256 against that release's `checksums.txt`.
+
+## Download the release files
+
+The examples use v1.17.0 and `pve-exporter-linux-amd64`. For another release, replace `v1.17.0`. For an arm64 or ARMv7 host, replace the asset name with `pve-exporter-linux-arm64` or `pve-exporter-linux-armv7`.
+
+```bash
+curl -fsSLO https://github.com/bigtcze/pve-exporter/releases/download/v1.17.0/pve-exporter-linux-amd64
+curl -fsSLO https://github.com/bigtcze/pve-exporter/releases/download/v1.17.0/checksums.txt
+curl -fsSLO https://github.com/bigtcze/pve-exporter/releases/download/v1.17.0/release-provenance.intoto.jsonl
+```
+
+## Check the checksum
+
+Run this in the directory with the downloaded files:
 
 ```bash
 grep "  pve-exporter-linux-amd64$" checksums.txt | sha256sum --check --strict -
 ```
 
-This confirms that the file matches the checksum list. Both files come from the same release, so this check alone does not show who published them.
+Exit status 0 and the line `pve-exporter-linux-amd64: OK` mean the file matches the checksum list. Both files come from the same release, so this check alone does not show who published them. Use the provenance check below for that.
 
-Releases built after the build-provenance change carry a GitHub artifact attestation (Sigstore-backed build provenance). Older releases, including v1.14.4, have none. For a release that has one, verify the downloaded binary with the GitHub CLI:
+## Verify build provenance
+
+Provenance verification needs the [GitHub CLI](https://cli.github.com/) (`gh`). It does not run the binary, so you can verify any architecture's file on another machine (for example your workstation) after copying it there.
 
 ```bash
 gh attestation verify pve-exporter-linux-amd64 --repo bigtcze/pve-exporter
 ```
 
-When a release includes `release-provenance.intoto.jsonl`, download it alongside the binary and add `--bundle release-provenance.intoto.jsonl` to verify using the published Sigstore bundle instead of retrieving the attestation from GitHub.
+With only `--repo`, exit status 0 means the file has an attestation created in this repository. It does not check which workflow or which tag produced the file. Check the exit status, not the output.
 
-Release binaries are built by [`scripts/build-release.sh`](../../scripts/build-release.sh) with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, and a build date taken from the commit time. To rebuild a tag locally with the Go version from `go.mod`:
+The online form above asks GitHub for the attestation, so it needs a `gh` login. Without one, `gh` exits 4 and asks you to run `gh auth login`.
+
+From v1.17.0, you can verify with the published bundle instead. It needs no login (observed exit 0 while logged out):
+
+```bash
+gh attestation verify pve-exporter-linux-amd64 --repo bigtcze/pve-exporter \
+  --bundle release-provenance.intoto.jsonl
+```
+
+With `--bundle`, `gh` compares the repository name only with the name recorded in the certificate. It cannot detect that the repository has since been renamed or that another repository now uses that name. Use the online form when that matters.
+
+To check the signing workflow and the tag as well, use the strict form. Use it when you install a specific version:
+
+```bash
+gh attestation verify pve-exporter-linux-amd64 --repo bigtcze/pve-exporter \
+  --signer-workflow bigtcze/pve-exporter/.github/workflows/release.yml \
+  --source-ref refs/tags/v1.17.0
+```
+
+A wrong `--source-ref` makes `gh` exit 1.
+
+Results on 2026-12-26 (exit status 0 = verified):
+
+- v1.17.0: all three binaries and `checksums.txt` verified with the online form; the bundle form verified all three binaries and `checksums.txt`; the strict form verified `pve-exporter-linux-amd64`.
+- v1.15.0 and v1.16.0: `pve-exporter-linux-amd64` verified.
+- v1.14.4: `pve-exporter-linux-amd64` failed with HTTP 404 (no attestation).
+
+Provenance verification does not replace the checksum check; run both.
+
+## Rebuild and compare
+
+Release binaries are built by [`scripts/build-release.sh`](../../scripts/build-release.sh) with `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`, and a build date taken from the commit time. The Go toolchain is the one `mise install` selects from `go.mod`. To rebuild a tag and compare it with the published `checksums.txt`:
 
 ```bash
 git clone --branch vX.Y.Z https://github.com/bigtcze/pve-exporter.git
@@ -30,4 +89,16 @@ mise exec -- scripts/build-release.sh vX.Y.Z "$HOME/pve-exporter-rebuild"
 diff "$HOME/pve-exporter-rebuild/checksums.txt" /path/to/downloaded/checksums.txt
 ```
 
-Releases published before this static build change were built with the default CGO setting. For example, the v1.14.4 amd64 binary is dynamically linked, so it will not match a rebuild. Only the amd64 binary changes from dynamically linked to static; arm64 and armv7 were already effectively static. The pure-Go resolver no longer uses glibc NSS modules (such as mdns, LDAP or nss-resolve), so operators who rely on them should use an IP address or a name that `/etc/hosts` or DNS can resolve. Whether a CI-built release matches a local rebuild has not been confirmed yet.
+`diff` prints nothing and exits 0 when the checksums match. On 2026-12-26, this block was run on linux/amd64 with a temporary directory in place of `$HOME`. The rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) matched their published `checksums.txt`. v1.14.4 was not rebuilt.
+
+`mise run repro` is a different check. It builds HEAD of your checkout twice with [`scripts/check-reproducible.sh`](../../scripts/check-reproducible.sh) and fails unless both builds are byte-identical. It uses only committed content, not uncommitted changes, and the version string `v0.0.0-repro`, so its checksums do not match a published release. Use the block above to compare with a published release.
+
+## Static linking and name resolution
+
+From v1.15.0 the amd64 binary is statically linked and uses Go's pure-Go resolver. It does not load glibc NSS modules such as mdns, LDAP or nss-resolve. If your host relied on them for name lookups, use an IP address in the configuration, or a name that `/etc/hosts` or DNS resolves.
+
+The arm64 and armv7 binaries were already statically linked in v1.14.4. The v1.14.4 amd64 binary is dynamically linked, and a rebuild of it will not match the published checksums. A binary built with a different toolchain or a plain `go build` will not match either. On 2026-12-26, `file` reported the v1.17.0 amd64 and armv7 binaries as statically linked.
+
+## What release.yml checks
+
+`.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it verifies each binary and `checksums.txt` against the bundle. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).

@@ -1,12 +1,37 @@
 # Development
 
-The Go toolchain is selected from `go.mod` by [mise](https://mise.jdx.dev/), while `mise.toml` pins golangci-lint, actionlint, ShellCheck and promtool. From the repository root:
+Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md). The engineering contracts are in [AGENTS.md](../../AGENTS.md) and `.agents/`.
+
+## Toolchain with mise
+
+[mise](https://mise.jdx.dev/) provides every tool the repository uses:
+
+- **Go** is not pinned in `mise.toml`. It comes from the `go` line in `go.mod`, because `mise.toml` sets `idiomatic_version_file_enable_tools = ["go"]`.
+- **Pinned tools** are listed in the `[tools]` section of [`mise.toml`](../../mise.toml): golangci-lint, actionlint, ShellCheck, gosec, gitleaks, promtool (Prometheus), and govulncheck. Their versions are in that file; do not copy them into other documents.
+
+From the repository root:
 
 ```bash
-mise install
-mise run verify
+mise install          # installs Go and the pinned tools
+mise run verify       # the full local gate; see testing.md
 ```
 
-The existing `make build` and `make test` commands still work with an installed Go toolchain. What `mise run verify` runs, in order, and the individual tasks are in [testing.md](testing.md).
+`mise install` is safe to run repeatedly. To check that the tools are present without running the gate, run `mise exec -- go version` and `mise exec -- golangci-lint version`.
 
-For the engineering, metrics, security, test and release-quality contracts, start with [AGENTS.md](../../AGENTS.md). Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md). Releases are described in [release.md](release.md).
+The `[tasks]` section of `mise.toml` defines each check, such as `mise run test`, `mise run coverage` or `mise run lint`. The tasks and what each one runs are listed in [testing.md](testing.md). The Makefile targets `make build`, `make test` and `make lint` run `go build`, `go test -race` and `golangci-lint` from `PATH`. They do not use the pinned tool versions or the coverage gate.
+
+## Where each pin lives
+
+| Pin | File |
+|-----|------|
+| Go version | `go.mod` (read by mise) |
+| Lint, security and asset tool versions | `mise.toml` `[tools]` |
+| Go module dependencies | `go.mod`, `go.sum` (Renovate updates both) |
+| GitHub Actions | `.github/workflows/*.yml`, each `uses:` pinned to a full commit SHA |
+
+Renovate proposes updates for these files (`renovate.json`).
+
+## Next steps
+
+- Tests, coverage and fuzzing: [testing.md](testing.md)
+- Reproducible builds, release assets and provenance: [release.md](release.md)
