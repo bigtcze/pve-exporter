@@ -4,6 +4,8 @@ To verify a release before installing it, see [Verifying Release Artifacts](../d
 
 ## Choose a Path
 
+If the exporter was installed from the Debian package, use [Debian Package](#debian-package) for every update and rollback. Self-update refuses to run on a package-managed binary, and the manual steps below would replace a file that dpkg owns. The rest of this page is for the manual installation in [install.md](install.md).
+
 | `uname -m` | Asset | Recommended path |
 |------------|-------|------------------|
 | `x86_64` | `pve-exporter-linux-amd64` | [Self-update](#self-update) |
@@ -11,6 +13,58 @@ To verify a release before installing it, see [Verifying Release Artifacts](../d
 | `armv7l` | `pve-exporter-linux-armv7` | [Manual update](#manual-update) (required) |
 
 Use [Manual update](#manual-update) on amd64 or arm64 when self-update is unavailable, or when you want a specific release. Save a [backup](#before-updating) before any update, and run [Verify the Running Version](#verify-the-running-version) afterwards.
+
+## Debian Package
+
+Use this path when the exporter was installed with the package in [install.md](install.md#install-the-debian-package). The package is not in an APT repository, so `apt upgrade` does not find new releases.
+
+**Upgrade:** run the block in [Install the Debian Package](install.md#install-the-debian-package) with `release=` set to the tag you want, or left empty for the latest release. The block downloads the `.deb` and `checksums.txt` from that release, verifies the SHA-256, and runs `sudo apt install ./<file>`. That is the whole upgrade. Make a configuration backup first, as described below.
+
+The upgrade keeps `/etc/pve-exporter/config.yml`, the account, and whether the service is enabled. It does not overwrite the configuration. If the service was running, the package restarts it. If the restart fails, the package still installs, and it prints a warning instead of failing. Check the result with [Verify the Running Version](#verify-the-running-version), because the warning is easy to miss in apt's output. A stopped or disabled service stays that way.
+
+When a release adds configuration options, compare the names in `/etc/pve-exporter/config.yml` with `/usr/share/pve-exporter/config.example.yml` afterwards. The package does not change your file.
+
+Self-update does not apply here. `pve-exporter -selfupdate` refuses to replace a file that a Debian package owns, and its message names the path and links this section.
+
+### Back Up the Configuration
+
+Package upgrades and rollbacks do not restore the configuration. Save a copy of `/etc/pve-exporter` before you change the package. The block uses the installed package version for the directory name, and it keeps the owner, group and mode. The copy contains the token secret or password:
+
+```bash
+(
+  set -euo pipefail
+  version=$(dpkg-query -W -f='${Version}' pve-exporter)
+  root=/var/backups/pve-exporter
+  backup="$root/deb-$version"
+  staging="$backup.partial"
+  if sudo test -e "$backup"; then
+    echo "backup $backup already exists; it was not changed" >&2
+    exit 1
+  fi
+  if sudo test -e "$staging"; then
+    echo "an unfinished backup exists at $staging; remove it with: sudo rm -rf $staging" >&2
+    exit 1
+  fi
+  sudo install -d -o root -g root -m 0700 "$root"
+  sudo mkdir -m 0700 "$staging"
+  sudo cp -a /etc/pve-exporter "$staging/pve-exporter-config"
+  sudo mv "$staging" "$backup"
+  echo "saved configuration to $backup"
+)
+```
+
+The package does not copy the binary, because rollback installs an older `.deb` from its release. The backup works the same way as the one in [Before Updating](#before-updating): it is complete only after the copy succeeds, and it is `root`-only.
+
+### Roll Back a Package Install
+
+Roll back with the block in [Install the Debian Package](install.md#install-the-debian-package), with two changes:
+
+1. Set `release=` to the old tag, such as `vX.Y.Z`. Do not leave it empty, because that installs the latest release. The tag must be a release that publishes a `.deb`; v1.17.0 and earlier do not.
+2. Add `--allow-downgrades` to the apt line, so that it reads `sudo apt install --allow-downgrades ./"$deb"`. The flag states that the older version is intended; with `-y`, apt refuses a downgrade without it.
+
+The package does not roll back `config.yml`. If the configuration changed after the backup, restore it from the backup directory as described in [Roll Back](#roll-back) (the manual section), then restart the service. The `diff -rq` check and the `cp -a` commands there work for `/etc/pve-exporter` with the backup path `/var/backups/pve-exporter/deb-<version>/pve-exporter-config`.
+
+Then run [Verify the Running Version](#verify-the-running-version). The `version` label must show the old release. For a release before the first `.deb`, there is no package to roll back to. Use the [manual rollback](#roll-back) with a saved binary, but only on a host that you migrate back to the manual installation, as described in [Migrate a Manual Installation](install.md#migrate-a-manual-installation).
 
 ## Before Updating
 

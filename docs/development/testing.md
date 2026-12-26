@@ -1,6 +1,6 @@
 # Testing
 
-`mise run verify` runs these tasks in order: `coverage`, `lint`, `lint-shell`, `check-assets`, `security`, `build` and `repro`. Each can also run alone. The commands below use the pinned tools from [`mise.toml`](../../mise.toml); install them with `mise install` first ([development.md](development.md)).
+`mise run verify` runs these tasks in order: `coverage`, `lint`, `lint-shell`, `check-assets`, `security`, `build`, `repro` and `check-deb`. Each can also run alone. The commands below use the pinned tools from [`mise.toml`](../../mise.toml); install them with `mise install` first ([development.md](development.md)).
 
 | Task | Purpose |
 |------|---------|
@@ -12,9 +12,20 @@
 | `mise run security` | `gosec ./...`, `govulncheck ./...`, `gitleaks git --redact .` |
 | `mise run build` | `go build -v .` |
 | `mise run repro` | builds the release assets twice and compares them; see [release.md](release.md) |
+| `mise run check-deb` | builds two package versions and tests install, upgrade, rollback, removal and purge in a disposable Debian container; needs Docker, see [Package check](#package-check) |
 | `mise run fuzz` | fuzzes every `Fuzz*` target; not part of `verify`, see below |
 
 Testing rules, including the regression-test requirement, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#testing-policy).
+
+## Package check
+
+`mise run check-deb` ([`scripts/check-deb.sh`](../../scripts/check-deb.sh)) builds two release versions, `v0.0.1` and `v0.0.2`, with `scripts/build-release.sh` into a `mktemp` directory. It needs Docker. Building the image pulls the pinned base image and installs packages, so it needs network access; the test container itself runs with none. The `required` workflow runs it as the `debian-package` job.
+
+`check-deb` checks the packages on the host first: the checksums, the control fields, the file list, the ownership and modes, and that the packaged binary matches the standalone binary. The amd64 lifecycle then runs in a disposable container, and the guest script [`packaging/debian/integration/guest.sh`](../../packaging/debian/integration/guest.sh) covers the install, migration, upgrade, rollback, removal, purge and refusal cases described in [install.md](../admin/install.md) and [update.md](../admin/update.md).
+
+The container is built from [`packaging/debian/integration`](../../packaging/debian/integration/Dockerfile) on a pinned Debian trixie image with systemd as PID 1. It runs with `--network none`, and the only host mount is the read-only package directory. The script removes the container and image on exit.
+
+Not covered: arm64 and armhf packages are checked on the host only, not installed. The lifecycle runs on one Debian release, against no real Proxmox API.
 
 ## Coverage gate
 

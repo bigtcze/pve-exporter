@@ -27,7 +27,7 @@ The dashboard is Grafana.com dashboard 24550. Import steps are in [Prometheus an
 
 ## Quick Start
 
-This path installs the amd64 binary on a systemd Linux host. Run the commands on the exporter host unless a step says otherwise. For arm64 or ARMv7, see [install.md step 2](docs/admin/install.md#2-install-the-binary-and-service-account), which lists the asset for each architecture.
+This path installs the amd64 binary on a systemd Linux host. Run the commands on the exporter host unless a step says otherwise. For arm64 or ARMv7, see [install.md step 2](docs/admin/install.md#2-install-the-binary-and-service-account), which lists the asset for each architecture. On Debian, the [Debian package](docs/admin/install.md#install-the-debian-package) installs the binary and service in one step; it is available from the first release after v1.17.0.
 
 ### 1. Create a scoped Proxmox token
 
@@ -123,13 +123,15 @@ To add the dashboard, import [Grafana.com dashboard 24550](https://grafana.com/g
 
 ## Updating
 
-Save a backup of the binary and configuration first. Then update with `sudo /usr/local/bin/pve-exporter -selfupdate` on amd64 or arm64, or with the manual steps. ARMv7 hosts must update manually. Verify the running version afterwards. [docs/admin/update.md](docs/admin/update.md) covers backups, rollback and verification.
+Save a backup of the binary and configuration first. Then update with `sudo /usr/local/bin/pve-exporter -selfupdate` on amd64 or arm64, or with the manual steps. ARMv7 hosts must update manually. A Debian package install is updated by installing the new `.deb`, and self-update refuses to run on it. Verify the running version afterwards. [docs/admin/update.md](docs/admin/update.md) covers backups, rollback and verification, and [Debian Package](docs/admin/update.md#debian-package) covers the package path.
 
 ## Guides
 
 | Task | Page |
 |------|------|
 | Install the binary and systemd service | [docs/admin/install.md](docs/admin/install.md) |
+| Install the Debian package (amd64, arm64, armhf) | [docs/admin/install.md](docs/admin/install.md#install-the-debian-package) |
+| Move a manual installation to the Debian package | [docs/admin/install.md](docs/admin/install.md#migrate-a-manual-installation) |
 | Choose a single-host, per-node or remote deployment | [docs/admin/install.md](docs/admin/install.md#choose-where-to-run-the-exporter) |
 | Configure YAML, environment variables, endpoint exposure and TLS | [docs/admin/configuration.md](docs/admin/configuration.md) |
 | Enable the optional sensors and SMART collectors | [docs/admin/hardware.md](docs/admin/hardware.md) |

@@ -9,6 +9,7 @@ shellcheck = "0.12.0"
 "aqua:securego/gosec" = "2.31.0"
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "aqua:prometheus/prometheus" = "3.17.0"
+"aqua:goreleaser/nfpm" = "2.49.2"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 [tasks.test]
@@ -64,6 +65,10 @@ gitleaks git --redact .
 description = "Verify byte-identical release binaries from two source trees"
 run = "scripts/check-reproducible.sh"
 
+[tasks.check-deb]
+description = "Build two Debian package versions and test install, upgrade, rollback, removal and purge under systemd in a disposable container"
+run = "scripts/check-deb.sh"
+
 [tasks.verify]
 description = "Run the full local engineering gate"
 run = """
@@ -74,4 +79,5 @@ mise run check-assets
 mise run security
 mise run build
 mise run repro
+mise run check-deb
 """

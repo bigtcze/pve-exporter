@@ -89,6 +89,8 @@ jobs:
           RELEASE_NAME=$(scripts/release-notes.sh "$TAG_NAME" "$RUNNER_TEMP/release-notes.md")
           echo "Extracted Name: $RELEASE_NAME"
           echo "name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
+          # Validated above as vMAJOR.MINOR.PATCH; the Debian version is the same without v.
+          echo "deb_version=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Require green required CI for tagged commit
         env:
@@ -118,6 +120,9 @@ jobs:
             dist/pve-exporter-linux-amd64
             dist/pve-exporter-linux-arm64
             dist/pve-exporter-linux-armv7
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_amd64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_arm64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_armhf.deb
             dist/checksums.txt
 
       - name: Verify portable release provenance
@@ -125,12 +130,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
+          DEB_VERSION: ${{ steps.release_notes.outputs.deb_version }}
         run: |
           set -euo pipefail
           bundle="dist/release-provenance.intoto.jsonl"
           # Serialize the genuine signed Sigstore bundle as one JSONL record.
           jq -ce . "$BUNDLE_PATH" > "$bundle"
-          for file in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7 checksums.txt; do
+          for file in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7 \
+            "pve-exporter_${DEB_VERSION}_amd64.deb" "pve-exporter_${DEB_VERSION}_arm64.deb" "pve-exporter_${DEB_VERSION}_armhf.deb" \
+            checksums.txt; do
             gh attestation verify "dist/$file" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-ref "refs/tags/$GITHUB_REF_NAME" --source-digest "$GITHUB_SHA" \
@@ -144,6 +152,9 @@ jobs:
             dist/pve-exporter-linux-amd64
             dist/pve-exporter-linux-arm64
             dist/pve-exporter-linux-armv7
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_amd64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_arm64.deb
+            dist/pve-exporter_${{ steps.release_notes.outputs.deb_version }}_armhf.deb
             dist/checksums.txt
             dist/release-provenance.intoto.jsonl
           fail_on_unmatched_files: true

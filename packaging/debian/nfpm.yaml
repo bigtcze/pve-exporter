@@ -1,0 +1,58 @@
+# nFPM configuration for the Debian package. scripts/build-release.sh sets the
+# environment variables: NFPM_VERSION (Debian version), NFPM_ARCH (nFPM arch
+# name), PVE_EXPORTER_BINARY (the built binary). SOURCE_DATE_EPOCH (commit
+# time) provides the mtime of every packaged entry.
+name: pve-exporter
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${NFPM_VERSION}
+version_schema: none
+section: net
+priority: optional
+maintainer: "bigtcze <91757803+bigtcze@users.noreply.github.com>"
+description: |
+  Prometheus exporter for Proxmox VE API and local hardware metrics
+  .
+  Runs as a systemd service under the pve-exporter system account. The
+  configuration is created in /etc/pve-exporter on first install.
+homepage: https://github.com/bigtcze/pve-exporter
+license: MIT
+depends:
+  - adduser
+  - init-system-helpers (>= 1.54)
+
+scripts:
+  preinstall: packaging/debian/preinst.sh
+  postinstall: packaging/debian/postinst.sh
+  preremove: packaging/debian/prerm.sh
+  postremove: packaging/debian/postrm.sh
+
+contents:
+  - src: ${PVE_EXPORTER_BINARY}
+    dst: /usr/bin/pve-exporter
+    expand: true
+    file_info:
+      mode: 0755
+      owner: root
+      group: root
+
+  - src: packaging/debian/pve-exporter.service
+    dst: /usr/lib/systemd/system/pve-exporter.service
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+
+  - src: config.example.yml
+    dst: /usr/share/pve-exporter/config.example.yml
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+
+  - src: LICENSE
+    dst: /usr/share/doc/pve-exporter/copyright
+    file_info:
+      mode: 0644
+      owner: root
+      group: root

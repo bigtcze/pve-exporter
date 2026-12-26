@@ -7,13 +7,13 @@ Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md). The engineer
 [mise](https://mise.jdx.dev/) provides every tool the repository uses:
 
 - **Go** is not pinned in `mise.toml`. It comes from the `go` line in `go.mod`, because `mise.toml` sets `idiomatic_version_file_enable_tools = ["go"]`.
-- **Pinned tools** are listed in the `[tools]` section of [`mise.toml`](../../mise.toml): golangci-lint, actionlint, ShellCheck, gosec, gitleaks, promtool (Prometheus), and govulncheck. Their versions are in that file; do not copy them into other documents.
+- **Pinned tools** are listed in the `[tools]` section of [`mise.toml`](../../mise.toml): golangci-lint, actionlint, ShellCheck, gosec, gitleaks, promtool (Prometheus), govulncheck, and nFPM, which builds the Debian packages (see [release.md](release.md)). Their versions are in that file; do not copy them into other documents.
 
 From the repository root:
 
 ```bash
 mise install          # installs Go and the pinned tools
-mise run verify       # the full local gate; see testing.md
+mise run verify       # the full local gate; needs Docker for check-deb; see testing.md
 ```
 
 `mise install` is safe to run repeatedly. To check that the tools are present without running the gate, run `mise exec -- go version` and `mise exec -- golangci-lint version`.
