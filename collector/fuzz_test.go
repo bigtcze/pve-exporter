@@ -20,8 +20,8 @@ var virtualPrefixes = []string{"loop", "ram", "zd", "dm-"}
 // standardPartition matches only names that isPartition also classifies as
 // partitions, so a match in the output is a collector bug. The sd branch allows
 // one or two letters: two letters cannot contain "nvme", so isPartition uses its
-// trailing-digit rule for them. The NVMe digit count is bounded because
-// isPartition's strconv.Atoi overflows on long runs and returns false for them.
+// trailing-digit rule for them. The NVMe digit count is bounded so the regexp does
+// not match suffixes that isPartition's strconv.Atoi rejects as overflow.
 var standardPartition = regexp.MustCompile(`^(sd[a-z]{1,2}[0-9]+|nvme[0-9]+n[0-9]+p[0-9]{1,3})$`)
 
 // hasVirtualPrefix reports whether device is a virtual device the collector skips.
@@ -137,9 +137,9 @@ func FuzzSensors(f *testing.F) {
 
 // FuzzDiskstats writes arbitrary bytes to a diskstats file under a temp proc
 // mount point. The procfs parser decides whether the file is accepted. A rejected
-// file must emit nothing. An accepted file must emit no series for virtual or
-// partition devices, must emit complete five-series groups for every other row,
-// and must have non-negative counters.
+// file must emit nothing. An accepted file must emit no series for virtual devices
+// or standard partition names. Each row of any other non-partition device must
+// yield one series per descriptor. Emitted counters must be non-negative.
 func FuzzDiskstats(f *testing.F) {
 	procDir := f.TempDir()
 	overrideString(f, &procMountPoint, procDir)
@@ -181,13 +181,12 @@ func FuzzDiskstats(f *testing.F) {
 			return
 		}
 
-		// Each row of a non-excluded device contributes one series per descriptor, so
-		// a device named by n rows must have n series for each. The registry keeps
-		// the first series of a duplicate, so the count is per row. Exclusion uses
-		// isPartition, the production rule. If isPartition returns false for a
-		// partition, the emitted check below catches standard names. If it returns
-		// true for a disk, this check skips that disk; TestDiskIOFromDiskstatsFixture
-		// covers that direction.
+		// Each row of a device that is neither virtual nor a partition contributes one
+		// series per descriptor, so a device named by n rows must have n for each.
+		// Exclusion uses isPartition, the production rule. If isPartition returns
+		// false for a standard partition name, the emitted check below catches it. If
+		// it returns true for a disk, this check skips that disk;
+		// TestDiskIOFromDiskstatsFixture covers that direction.
 		rows := make(map[string]int)
 		for _, s := range stats {
 			rows[s.DeviceName]++
@@ -199,8 +198,8 @@ func FuzzDiskstats(f *testing.F) {
 			}
 			out := writeMetric(t, m)
 			device := metricLabel(out, "device")
-			// Checked against standard names only, so a device the regexp misses is not
-			// reported here; the completeness check below covers the rest.
+			// Only standard names are checked. An emitted non-standard partition name
+			// (sdabc1) is missed here, and the completeness check skips partitions.
 			if hasVirtualPrefix(device) || standardPartition.MatchString(device) {
 				t.Fatalf("emitted excluded device %q", device)
 			}
