@@ -41,8 +41,13 @@ func (c *ProxmoxCollector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(c.exporterUp, prometheus.GaugeValue, 1)
 
 	nodes := make([]string, len(nodesResult.Data))
+	// An offline node cannot answer its replication endpoint, and asking costs a cluster-wide lock wait.
+	var replicationNodes []string
 	for i, n := range nodesResult.Data {
 		nodes[i] = n.Node
+		if n.Status != "offline" {
+			replicationNodes = append(replicationNodes, n.Node)
+		}
 	}
 
 	guests := make(map[string]GuestInfo)
@@ -100,7 +105,7 @@ func (c *ProxmoxCollector) Collect(ch chan<- prometheus.Metric) {
 
 	go func() {
 		defer wg.Done()
-		c.collectReplicationMetrics(ch, nodes)
+		c.collectReplicationMetrics(ch, replicationNodes)
 	}()
 
 	go func() {

@@ -268,14 +268,17 @@ Missing versus zero:
 
 Labels: `guest`, `job`.
 
-Sources: the exporter lists the jobs from `/cluster/replication`, which returns only the job configuration. It reads each job's state from `/nodes/{node}/replication` on every node. A job is emitted once, from the first node in the node list that returns it, so a guest that moves during a scrape does not produce a duplicate series.
+Sources: the exporter lists the jobs from `/cluster/replication`, which returns only the job configuration. It reads each job's state from `/nodes/{node}/replication` on every node that `/nodes` does not report as offline. A job is emitted once, from the first node in the node list that returns it, so a guest that moves during a scrape does not produce a duplicate series.
 
 ACL: replication jobs are listed only for guests the token can audit (`VM.Audit`, `/vms/{vmid}`). The per-node requests use the same filter.
 
 Missing versus zero:
 
 - If `/cluster/replication` fails or lists no jobs, no replication series are emitted. With no jobs, the exporter makes no per-node requests.
+- Without quorum, the exporter does not request replication state, because Proxmox cannot take the cluster lock that the per-node endpoint needs. No replication series are emitted, and the journal logs `replication status is skipped because the cluster has no quorum`.
+- A node that `/nodes` reports as offline is not queried, so its jobs are missing.
 - If the `/nodes/{node}/replication` request for a node fails, the jobs of that node are omitted for that scrape, and the journal logs `failed to fetch replication status` with the node name. Jobs on other nodes are still emitted. Jobs on an offline or failing node are therefore missing, not healthy: `pve_replication_status == 0` does not catch them. Check the journal, or alert on a job's series disappearing.
+- A token without `Sys.Audit` on `/` cannot read the quorum state (`/cluster/status`). The exporter then still requests replication state, even without quorum. Each request waits for the cluster lock, so during quorum loss the scrape can take longer than the scrape timeout. Grant `Sys.Audit` on `/` to avoid this (see [ACL scope](../admin/install.md#acl-scope)).
 - A disabled job is still listed, with the state it last recorded.
 - A job that has never run has no `pve_replication_last_sync_timestamp` and no `pve_replication_duration_seconds` series. Its `pve_replication_status` is `1`, because no failure has been recorded. Before you read a `1` as a successful sync, check that the job has a last-sync series.
 

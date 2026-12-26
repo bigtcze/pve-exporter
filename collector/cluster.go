@@ -65,33 +65,33 @@ func (c *ProxmoxCollector) collectReplicationMetrics(ch chan<- prometheus.Metric
 		c.logger.Error("failed to fetch replication status", "error", err)
 		return
 	}
-	// Without any job, the per-node requests would only take N cluster-wide pmxcfs locks per scrape.
+	// Without any job, the per-node requests would only take cluster-wide pmxcfs locks for nothing.
 	if len(configured.Data) == 0 {
 		return
 	}
 
-	perNode := make([][]replicationEntry, len(nodes))
-	var wg sync.WaitGroup
-	for i, node := range nodes {
-		wg.Add(1)
-		go func(i int, nodeName string) {
-			defer wg.Done()
-
-			result, err := fetchJSON[replicationResponse](c, apiPathf("/nodes/%s/replication", nodeName))
-			if err != nil {
-				c.logger.Error("failed to fetch replication status", "node", nodeName, "error", err)
-				return
-			}
-			perNode[i] = result.Data
-		}(i, node)
+	// Without quorum the per-node endpoint cannot take the cluster lock and stalls until it fails.
+	// /cluster/status needs Sys.Audit on /; if it is forbidden, replication still runs.
+	if status, err := fetchJSON[clusterStatusResponse](c, "/cluster/status"); err != nil {
+		c.logger.Error("failed to fetch cluster status for replication", "error", err)
+	} else if !clusterHasQuorum(status) {
+		c.logger.Error("replication status is skipped because the cluster has no quorum")
+		return
 	}
-	wg.Wait()
 
+	// Nodes are queried one at a time, because every request takes the same cluster-wide lock
+	// and a waiting request sleeps before it retries.
+	//
 	// A guest that migrates during the scrape can be listed by two nodes. The labels have
 	// no node, so a second series with the same labels would fail the whole gather.
 	seen := make(map[string]bool)
-	for _, jobs := range perNode {
-		for _, job := range jobs {
+	for _, node := range nodes {
+		result, err := fetchJSON[replicationResponse](c, apiPathf("/nodes/%s/replication", node))
+		if err != nil {
+			c.logger.Error("failed to fetch replication status", "node", node, "error", err)
+			continue
+		}
+		for _, job := range result.Data {
 			if seen[job.ID] {
 				continue
 			}
@@ -115,6 +115,17 @@ func (c *ProxmoxCollector) collectReplicationMetrics(ch chan<- prometheus.Metric
 			}
 		}
 	}
+}
+
+// clusterHasQuorum reports false only when the cluster entry says not quorate. A status
+// without a cluster entry is a standalone node, which has no quorum requirement.
+func clusterHasQuorum(status clusterStatusResponse) bool {
+	for _, item := range status.Data {
+		if item.Type == "cluster" {
+			return item.Quorate == 1
+		}
+	}
+	return true
 }
 
 func (c *ProxmoxCollector) collectCertificateMetrics(ch chan<- prometheus.Metric, nodes []string) {

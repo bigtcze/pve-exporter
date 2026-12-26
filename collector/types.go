@@ -273,7 +273,8 @@ type taskLogLine struct {
 
 type nodesOnlyResponse struct {
 	Data []struct {
-		Node string `json:"node"`
+		Node   string `json:"node"`
+		Status string `json:"status"`
 	} `json:"data"`
 }
 
