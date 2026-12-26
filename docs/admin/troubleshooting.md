@@ -66,9 +66,9 @@ Interpret the result:
 - **`pve_exporter_up 1`, but some metrics are missing.** Find the collector in the journal, then use its section.
 - **The `curl` works, but Prometheus `up` is 0.** The problem is between Prometheus and the exporter. Run the `/health` check from the Prometheus host, not from the exporter host, with your exporter's name: `curl -s -o /dev/null -w '%{http_code}\n' http://pve-exporter:9221/health`. A `listen_address` on loopback, such as `127.0.0.1:9221`, is unreachable from other hosts, and a firewall can block port 9221. Check `listen_address` with `sudo grep -E '^\s*listen_address:' /etc/pve-exporter/config.yml`, and see [Endpoint Exposure, TLS and File Permissions](configuration.md#endpoint-exposure-tls-and-file-permissions). Then compare the scrape duration in `pve_exporter_scrape_duration_seconds` with the job's `scrape_timeout` in [Verify the Scrape](prometheus.md#verify-the-scrape).
 - **A series is on `/metrics` but not in Prometheus.** Check the job's `metric_relabel_configs`. The `proxmox-local` job drops the API families by design; see [One Full Exporter and Local-Only Exporters](prometheus.md#one-full-exporter-and-local-only-exporters).
-- **The `curl` times out or returns an empty reply.** The API is probably not answering, for example because a firewall silently drops the connection. `/health` still returns 200. The result depends on the authentication method, here with the default `proxmox.timeout` of 30s:
-  - Token: the exporter tries three times, about 90 seconds in total, which is longer than the server's [60-second write limit](update.md#verify-the-running-version). `curl --max-time 60` exits 28, and `curl` without a limit exits 52 with `Empty reply from server`. The journal shows `ERROR failed to fetch nodes ... context deadline exceeded` only after about 90 seconds.
-  - Password, when the login gets no answer: the exporter tries once, so `pve_exporter_up 0` arrives after about 30 seconds, with `ERROR failed to authenticate ... context deadline exceeded`.
+- **The `curl` times out or returns an empty reply.** The API is probably not answering, for example because a firewall silently drops the connection. `/health` still returns 200. The result depends on the request that gets no answer, here with the default `proxmox.timeout` of 30s:
+  - Node discovery, with a token or with a password login from the last hour: the exporter tries three times, about 90 seconds in total, which is longer than the server's [60-second write limit](update.md#verify-the-running-version). `curl --max-time 60` exits 28, and `curl` without a limit exits 52 with `Empty reply from server`. The journal shows `ERROR failed to fetch nodes ... context deadline exceeded` only after about 90 seconds.
+  - Password login: the exporter tries once, so `pve_exporter_up 0` arrives after about 30 seconds, with `ERROR failed to authenticate ... context deadline exceeded`.
 
   Prometheus shows `up` 0 when the scrape takes longer than its `scrape_timeout`. Run the network checks below.
 
@@ -77,7 +77,20 @@ Network causes that give `pve_exporter_up 0`:
 - Connection refused, for example a wrong `port`: `ERROR failed to fetch nodes error="max retries exceeded: Get \"https://proxmox.example.com:8006/api2/json/nodes\": dial tcp <address>:8006: connect: connection refused"`.
 - Unknown host name: `ERROR failed to fetch nodes error="... dial tcp: lookup proxmox.example.com on <dns-server>: no such host"`.
 
-Network checks, also for a timeout: check the `host` and `port` values in the file, using `sudo grep -E '^\s*(host|port|timeout):' /etc/pve-exporter/config.yml`. Check that the name resolves on the exporter host, that the Proxmox node answers on that port, and that no firewall silently drops the connection.
+Network checks, also for a timeout: read the configured values, then connect to the API from the exporter host. Replace `proxmox.example.com:8006` with your `host` and `port`. The second command sends no credentials, and `-k` skips certificate verification because this checks only the connection:
+
+```bash
+sudo grep -E '^\s*(host|port|timeout):' /etc/pve-exporter/config.yml
+curl -sSk -o /dev/null -w '%{http_code}\n' --max-time 10 https://proxmox.example.com:8006/api2/json/version
+```
+
+Expected result: an HTTP status such as `401`. Otherwise, the exit status shows what to fix:
+
+- **6, unknown host:** correct `host`, or fix name resolution on the exporter host.
+- **7, connection refused:** correct `port`, or start the API service on the Proxmox node. Check it there with `systemctl status pveproxy`.
+- **28, timeout:** allow TCP port 8006 from the exporter host in every firewall on the path. If the port is open, check `pveproxy` on the node.
+
+If you changed the configuration, run `sudo systemctl restart pve-exporter`. Then run the diagnostic at the start of this section again and expect `pve_exporter_up 1`.
 
 ## API 401
 
@@ -177,7 +190,7 @@ The curl check proves that the CA file trusts the certificate for this host name
 
 Expected result: an HTTP status such as `401` means that the TLS handshake and verification succeeded for curl. Exit status 60 means verification failed, and curl prints the reason on stderr. The third command prints `SSL_CERT_FILE=/etc/pve-exporter/pve-root-ca.pem` when the service uses the CA. It prints nothing when the variable is not set.
 
-Each cause gives a distinct result:
+Compare the curl result and the journal together. Some causes differ in only one of them:
 
 | Cause | curl (exit status and stderr) | Exporter journal |
 |-------|-------------------------------|------------------|
@@ -186,7 +199,7 @@ Each cause gives a distinct result:
 | Certificate from an untrusted CA | Exit 60, `unable to get local issuer certificate` | `x509: certificate signed by unknown authority` |
 | Name not in the certificate | Exit 60, `no alternative certificate subject name matches target hostname 'proxmox.example.com'` | `x509: certificate is valid for <names in certificate>, not <host>` |
 | Expired certificate | Exit 60, `certificate has expired` | `x509: certificate has expired or is not yet valid` |
-| `host` is an IP address, and the certificate lists other names | Exit 60, `no alternative certificate subject name matches target ipv4 address '192.0.2.10'` | `x509: certificate is valid for <names in certificate>, not 192.0.2.10` |
+| `host` is an IP address, and the certificate lists other IP addresses | Exit 60, `no alternative certificate subject name matches target ipv4 address '192.0.2.10'` | `x509: certificate is valid for <IP addresses in certificate>, not 192.0.2.10` |
 | `host` is an IP address, and the certificate has no IP SANs | Exit 60, same as the row above | `x509: cannot validate certificate for 192.0.2.10 because it doesn't contain any IP SANs` |
 
 With token authentication, the TLS message appears on `failed to fetch nodes`. With password authentication, it appears on `failed to authenticate`. In both cases `pve_exporter_up` is 0.
