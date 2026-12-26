@@ -62,8 +62,14 @@ func (c *ProxmoxCollector) collectResourceMetrics(ch chan<- prometheus.Metric, n
 							detailData = nil
 						}
 					} else {
-						diskRead = detailResult.Data.DiskRead
-						diskWrite = detailResult.Data.DiskWrite
+						// A detail value overrides the list value. Only LXC uses the list value
+						// as a fallback; QEMU emits its disk counters from the detail response.
+						if detailResult.Data.DiskRead != nil {
+							diskRead = *detailResult.Data.DiskRead
+						}
+						if detailResult.Data.DiskWrite != nil {
+							diskWrite = *detailResult.Data.DiskWrite
+						}
 					}
 				}
 			}
@@ -92,8 +98,6 @@ func (c *ProxmoxCollector) collectResourceMetrics(ch chan<- prometheus.Metric, n
 				ch <- prometheus.MustNewConstMetric(c.vmMaxDisk, prometheus.GaugeValue, vm.MaxDisk, labels...)
 				ch <- prometheus.MustNewConstMetric(c.vmNetIn, prometheus.CounterValue, vm.NetIn, labels...)
 				ch <- prometheus.MustNewConstMetric(c.vmNetOut, prometheus.CounterValue, vm.NetOut, labels...)
-				ch <- prometheus.MustNewConstMetric(c.vmDiskRead, prometheus.CounterValue, diskRead, labels...)
-				ch <- prometheus.MustNewConstMetric(c.vmDiskWrite, prometheus.CounterValue, diskWrite, labels...)
 				c.collectVMDetailedMetricsFromData(ch, detailData, labels)
 			}
 		}(vm)
@@ -151,6 +155,14 @@ func (c *ProxmoxCollector) collectVMDetailedMetricsFromData(ch chan<- prometheus
 	}
 
 	d := result.Data
+	// Omit a disk counter the status response does not carry. It is absent
+	// when QMP blockstats timed out or the VM stopped after the list request.
+	if d.DiskRead != nil {
+		ch <- prometheus.MustNewConstMetric(c.vmDiskRead, prometheus.CounterValue, *d.DiskRead, labels...)
+	}
+	if d.DiskWrite != nil {
+		ch <- prometheus.MustNewConstMetric(c.vmDiskWrite, prometheus.CounterValue, *d.DiskWrite, labels...)
+	}
 	ch <- prometheus.MustNewConstMetric(c.vmBalloon, prometheus.GaugeValue, d.Balloon, labels...)
 	ch <- prometheus.MustNewConstMetric(c.vmFreeMem, prometheus.GaugeValue, d.FreeMem, labels...)
 	ch <- prometheus.MustNewConstMetric(c.vmHAManaged, prometheus.GaugeValue, float64(d.HA.Managed), labels...)

@@ -253,11 +253,9 @@ pve_vm_disk_max_bytes{name="db-server",node="pve1",vmid="101"} 1.073741824e+11
 pve_vm_disk_max_bytes{name="web-server",node="pve1",vmid="100"} 5.36870912e+10
 # HELP pve_vm_disk_read_bytes_total VM disk read in bytes
 # TYPE pve_vm_disk_read_bytes_total counter
-pve_vm_disk_read_bytes_total{name="db-server",node="pve1",vmid="101"} 0
 pve_vm_disk_read_bytes_total{name="web-server",node="pve1",vmid="100"} 1.073741824e+10
 # HELP pve_vm_disk_write_bytes_total VM disk write in bytes
 # TYPE pve_vm_disk_write_bytes_total counter
-pve_vm_disk_write_bytes_total{name="db-server",node="pve1",vmid="101"} 0
 pve_vm_disk_write_bytes_total{name="web-server",node="pve1",vmid="100"} 5.36870912e+09
 # HELP pve_vm_ha_managed VM is managed by HA (1=yes, 0=no)
 # TYPE pve_vm_ha_managed gauge
