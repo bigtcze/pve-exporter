@@ -224,3 +224,90 @@ pveum user token permissions monitoring@pve exporter
 If a guest or storage you expect is missing, compare it with the ACL table in step 1. Node status, cluster status and ZFS pool requests that fail are logged as errors. Without `Sys.Audit` on `/`, the journal shows `failed to fetch cluster status`, with the HTTP status in the error text, and the cluster and HA metrics are missing, not zero. If node status, cluster or ZFS metrics are missing, check the journal for these errors. See [Troubleshooting](troubleshooting.md).
 
 Next, add the Prometheus scrape job in [prometheus.md](prometheus.md).
+
+## Removal
+
+Removal has a required service cleanup and optional steps for configuration, backups, the SMART job, the service account and the Proxmox token. Run the blocks in order. This guide, [configuration.md](configuration.md), [hardware.md](hardware.md) and [update.md](update.md) create the paths these blocks remove. Skipping an optional block leaves the others valid. The service account block changes the group of any kept files, as described there.
+
+### Service Cleanup
+
+This stops the service and removes the unit, its drop-in directory and the binary. The drop-in directory exists only if you set up the CA or ran `systemctl edit` in [configuration.md](configuration.md); the block removes every drop-in in it. This block keeps the configuration and any backups.
+
+```bash
+sudo systemctl disable --now pve-exporter
+sudo rm -f /etc/systemd/system/pve-exporter.service
+sudo rm -rf /etc/systemd/system/pve-exporter.service.d
+sudo systemctl daemon-reload
+sudo rm -f /usr/local/bin/pve-exporter
+```
+
+Check that the service is gone. The expected result is `Unit pve-exporter.service could not be found.` If the service had failed before removal, the unit may still be listed. Then run `sudo systemctl reset-failed pve-exporter` and check again. Run it only in that case, because it fails when the unit is not loaded.
+
+```bash
+systemctl status pve-exporter --no-pager || true
+```
+
+### Optional: Configuration and Backups
+
+The configuration in `/etc/pve-exporter` contains the Proxmox token secret or password. Deleting it cannot be undone, so keep a copy first if you may reinstall. The backups in `/var/backups/pve-exporter` (see [update.md](update.md#before-updating)) also contain that secret and a binary.
+
+```bash
+sudo rm -rf /etc/pve-exporter
+sudo rm -rf /var/backups/pve-exporter
+```
+
+### Optional: SMART Job
+
+Remove the SMART job from [hardware.md](hardware.md#smart) in this order: the cron file, the script, then the data directory.
+
+```bash
+sudo rm -f /etc/cron.d/pve-smart-collector
+sudo rm -f /usr/local/bin/pve-smart-collector.sh
+sudo rm -rf /var/lib/pve-exporter
+```
+
+Skip this block if you did not install the SMART collector. The `/var/lib/pve-exporter` directory exists only for it, and it holds `smart.json` and a lock file.
+
+### Optional: Service Account
+
+The account owns no files. The configuration directory and the backups are `root`-owned with group `pve-exporter`. If you delete the account while they still exist, the freed group ID can be given to a later account, which could then read the credentials. The block therefore moves any remaining files to group `root` before it deletes the account. If that move fails, the account is kept.
+
+The `useradd` command in [step 2](#2-install-the-binary-and-service-account) creates a group of the same name. `userdel` may already remove it, so the block removes the group only if it still exists.
+
+```bash
+(
+  set -euo pipefail
+  for d in /etc/pve-exporter /var/backups/pve-exporter; do
+    if [ -e "$d" ]; then sudo chgrp -R root "$d"; fi
+  done
+  sudo userdel pve-exporter
+  if getent group pve-exporter > /dev/null; then sudo groupdel pve-exporter; fi
+)
+```
+
+To reinstall with a kept configuration, service cleanup has already removed the binary, the unit and the drop-ins. Follow these steps in order:
+
+1. Run step 2. It creates the account and installs the binary.
+2. Skip step 3, because it overwrites `config.yml`.
+3. Run `sudo chgrp -R pve-exporter /etc/pve-exporter` so the service can read the file.
+4. Recreate only the drop-in files. For the CA, use the first block of step 4 in [configuration.md](configuration.md#verified-proxmox-ca-setup). The kept configuration already has the CA file and the `insecure_skip_verify` setting. Do not run that section's restart, because step 5 reloads systemd and starts the service.
+5. Run steps 4 and 5 of this guide.
+
+After restoring configuration from a backup kept through the account removal, run the same `chgrp`. The account block set the backup's files to group `root`, and `cp -a` restores that group.
+
+### Optional: Proxmox User and Token
+
+Run these as root on a Proxmox VE node, not on the exporter host. They remove the token's ACL, the token, the user's ACL and the user, in that order. Only run them if no other tool uses this user or token.
+
+```bash
+pveum acl delete / --tokens 'monitoring@pve!exporter' --roles PVEAuditor
+pveum user token delete monitoring@pve exporter
+pveum acl delete / --users monitoring@pve --roles PVEAuditor
+pveum user delete monitoring@pve
+```
+
+If you used the password alternative from [step 3](#password-alternative), there is no token. Skip the first two commands and run only the last two.
+
+### Packages
+
+The guides install `lm-sensors`, `smartmontools`, `python3` and `util-linux` ([hardware.md](hardware.md)). Leave them installed, because other software on the host may use them. Remove them only if you know nothing else needs them.
