@@ -33,12 +33,12 @@ import sys, json
 try:
     data = json.load(sys.stdin)
     if 'device' not in data: sys.exit(1)
-    r = {'device': '$disk', 'model': data.get('model_name', 'Unknown'), 'serial': data.get('serial_number', 'Unknown'), 'type': 'unknown', 'healthy': 1}
+    r = {'device': '$disk', 'model': data.get('model_name', 'Unknown'), 'serial': data.get('serial_number', 'Unknown'), 'type': 'unknown'}
     di = data.get('device', {})
     if di.get('protocol') == 'NVMe': r['type'] = 'nvme'
     elif di.get('protocol') == 'ATA': r['type'] = 'sata'
     ss = data.get('smart_status', {})
-    if 'passed' in ss: r['healthy'] = 1 if ss['passed'] else 0
+    if ss.get('passed') is not None: r['healthy'] = 1 if ss['passed'] else 0
     nv = data.get('nvme_smart_health_information_log', {})
     if nv:
         r['temperature'] = nv.get('temperature')
@@ -50,8 +50,9 @@ try:
     if 'hours' in pt: r['power_on_hours'] = pt['hours']
     ti = data.get('temperature', {})
     if 'current' in ti and 'temperature' not in r: r['temperature'] = ti['current']
+    # A raw 0 means smartctl derived no temperature: treat it as unknown (None is dropped below)
     for a in data.get('ata_smart_attributes', {}).get('table', []):
-        if a.get('id') == 194 and 'temperature' not in r: r['temperature'] = a.get('raw', {}).get('value')
+        if a.get('id') == 194 and 'temperature' not in r: r['temperature'] = a.get('raw', {}).get('value') or None
     r = {k: v for k, v in r.items() if v is not None}
     print(json.dumps(r))
 except: sys.exit(1)

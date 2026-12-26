@@ -138,7 +138,28 @@ If the API hangs, the scrape can run past the server's 60-second write limit, an
 
 `-version` reports the binary on disk, not necessarily the version still running in the service. If `systemctl is-active` is not `active`, or the `version` label is wrong, read the journal, then restart once with `sudo systemctl restart pve-exporter` and check again. If it still fails, [roll back](#roll-back).
 
+## SMART Script After v1.17.0
+
+Releases after v1.17.0 change how the SMART script reports health and the ATA temperature fallback. A binary update does not change `/usr/local/bin/pve-smart-collector.sh`, so reinstall the script from the same release after the exporter update. Skip this if you do not run the SMART collector. The [backup](#before-updating) holds the binary and configuration, not the script.
+
+Order matters:
+
+1. Update the exporter with [Self-Update](#self-update) or [Manual Update](#manual-update), then run [Verify the Running Version](#verify-the-running-version).
+2. Reinstall the script from the same release, as in [Get the Script](hardware.md#get-the-script) and [Install](hardware.md#install).
+
+An exporter of v1.17.0 or earlier reads a missing `healthy` as 0. With the new script, it would report such a disk as failing, so the exporter must be updated first. The new exporter with the old script still reports health 1 for a disk without a pass/fail result. Until the script is reinstalled, though, the old script's attribute 194 fallback can write a raw 0 as the temperature, and the exporter now exports that as 0 °C.
+
+To roll back, reverse the order. First install the older script from its release tag, as in [Get the Script](hardware.md#get-the-script) and [Install](hardware.md#install), and run it once. Then [roll back](#roll-back) the exporter. A new script with an older exporter reports a disk without a pass/fail result as failing.
+
+After the update, these series change:
+
+- Series can disappear: `pve_disk_health_status` for a disk with no pass/fail result, and `pve_disk_percentage_used` for an NVMe disk whose health log cannot be read.
+- Zeros now appear: available spare, temperature, power-on hours and written bytes that the drive reports as 0. An alert such as `pve_disk_available_spare_percent < 10` can now fire at 0, so review it.
+- An alert on `pve_disk_health_status == 0` keeps its meaning. A missing series does not fire it. To find disks with no health status, use the query in [Verify](hardware.md#verify).
+
 ## Roll Back
+
+If the SMART script from a release after v1.17.0 is installed and the target is v1.17.0 or earlier, put the older script back first, as described in [SMART Script After v1.17.0](#smart-script-after-v1170).
 
 Roll back from the [backup](#before-updating) you made before the update. Replace the directory name with the version you saved. The block installs the saved binary with the same staged sibling and atomic rename as the manual update.
 

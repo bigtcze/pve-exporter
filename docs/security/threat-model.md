@@ -81,7 +81,7 @@ Compatibility: this document describes existing behaviour. Issue #11 changed the
 - The exporter reads the file with `os.ReadFile` after `os.Stat`. It skips files whose modification time is more than **10 minutes** old (`smartDataMaxAge`, `collector/disk.go`), logs and omits metrics on read or JSON errors, and emits no series for a missing file. Tests: `TestSmartMissingFileIsSilent`, `TestSmartStaleFileIsSkipped`, `TestSmartMalformedJSONEmitsNothing`, `TestSmartFixtureMetricsAndOmission` (`collector/local_sources_test.go`).
 - The helper writes with mode `0644`, so any local user can read the file. Metrics are local observability data, not secrets, but disk serial numbers are present.
 - **Residual risk:** the SMART JSON size is **not bounded**: `collectSmartMetrics` calls `os.ReadFile` with no limit. A huge file written by a process with write access to `/var/lib/pve-exporter` could consume memory. Write access to that directory is root-only in the documented installation. Bounding this is a recommended follow-up, not done in this change.
-- **Residual risk:** the helper's own parsing of `smartctl` output is not covered by the exporter's tests.
+- **Residual risk:** the helper's parsing is tested only with fixtures. `TestSmartScriptExpositionFromRealCollector` (`collector/local_sources_test.go`) runs the shipped script under bash, with stub `smartctl`, `lsblk` and `hostname`, and compares the exposition that the real collector reads from its output. Still not covered: real `smartctl` output from other drives and smartctl versions, the real `lsblk` and `hostname`, lock contention between runs, and the root cron installation.
 
 ### 8. Sensors command
 

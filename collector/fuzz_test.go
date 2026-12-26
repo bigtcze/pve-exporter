@@ -46,9 +46,9 @@ func writeMetric(tb testing.TB, m prometheus.Metric) *dto.Metric {
 }
 
 // FuzzSmartData feeds arbitrary bytes to the SMART JSON reader. encoding/json is
-// the oracle for acceptance: a rejected document must emit nothing; an accepted
-// one emits exactly one health series per disk and a percentage_used series only
-// for NVMe disks that report one.
+// the oracle for acceptance: a rejected document must emit nothing. An accepted
+// one emits one health series per disk that reports healthy, and one
+// percentage_used series per NVMe disk that reports percentage_used.
 func FuzzSmartData(f *testing.F) {
 	path := filepath.Join(f.TempDir(), "smart.json")
 	setSmartPaths(f, path, filepath.Join(f.TempDir(), "absent"))
@@ -58,6 +58,8 @@ func FuzzSmartData(f *testing.F) {
 		`{"hostname": "pve1", "disks": [{"device": "nvme0n1", "type": "nvme", "healthy": "1"}]}`,
 		`{"disks": [{"device": "nvme0n1", "type": "nvme", "healthy": 1, "percentage_used": -1}]}`,
 		`{"disks": [{"device": "sda", "type": "sata", "healthy": 1, "percentage_used": 50}]}`,
+		// No healthy, no health log and no other field: no series at all.
+		`{"disks": [{"device": "nvme0n1", "type": "nvme"}, {"device": "sda", "type": "sata", "healthy": null}]}`,
 	} {
 		f.Add([]byte(seed))
 	}
@@ -76,7 +78,16 @@ func FuzzSmartData(f *testing.F) {
 			return
 		}
 
-		health := 0
+		wantHealth, wantPercentage := 0, 0
+		for _, d := range doc.Disks {
+			if d.Healthy != nil {
+				wantHealth++
+			}
+			if d.Type == "nvme" && d.PercentageUsed != nil {
+				wantPercentage++
+			}
+		}
+		health, percentage := 0, 0
 		for _, m := range metrics {
 			out := writeMetric(t, m)
 			switch m.Desc() {
@@ -86,10 +97,14 @@ func FuzzSmartData(f *testing.F) {
 				if got := metricLabel(out, "type"); got != "nvme" {
 					t.Fatalf("percentage_used emitted for type %q, want only nvme", got)
 				}
+				percentage++
 			}
 		}
-		if health != len(doc.Disks) {
-			t.Fatalf("health series = %d, want one per disk (%d)", health, len(doc.Disks))
+		if health != wantHealth {
+			t.Fatalf("health series = %d, want one per disk that reports healthy (%d)", health, wantHealth)
+		}
+		if percentage != wantPercentage {
+			t.Fatalf("percentage_used series = %d, want one per NVMe disk that reports it (%d)", percentage, wantPercentage)
 		}
 	})
 }
