@@ -354,7 +354,7 @@ Corrective action: for most messages, fix the cause and use [Manual Update](upda
 
 ## Stale running version
 
-Diagnostic:
+Diagnostic, for a manual installation. For a package install, use `/usr/bin/pve-exporter` in the first command:
 
 ```bash
 /usr/local/bin/pve-exporter -version

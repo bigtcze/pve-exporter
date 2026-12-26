@@ -44,7 +44,7 @@ Out of scope:
 
 ## Verifying Releases
 
-Each release publishes `checksums.txt`. Releases from v1.15.0 include GitHub build provenance attestations, and v1.17.0 also publishes a provenance bundle. See [Verifying Release Artifacts](../docs/development/release.md) for the `gh attestation verify` commands.
+Each release publishes `checksums.txt`. Releases from v1.15.0 include GitHub build provenance attestations, and releases from v1.17.0 also publish a provenance bundle. See [Verifying Release Artifacts](../docs/development/release.md) for the `gh attestation verify` commands.
 
 ## Further Reading
 

@@ -52,13 +52,14 @@ The release assets do not include the script. Use one of these sources:
 - From the release tag, into a temporary directory:
 
 ```bash
+release=vX.Y.Z
 tmp=$(mktemp -d)
 curl -fsSL -o "$tmp/pve-smart-collector.sh" \
-  https://raw.githubusercontent.com/bigtcze/pve-exporter/v1.17.0/scripts/pve-smart-collector.sh
+  "https://raw.githubusercontent.com/bigtcze/pve-exporter/$release/scripts/pve-smart-collector.sh"
 less "$tmp/pve-smart-collector.sh"
 ```
 
-Read the script before you install it. It runs as root, and `checksums.txt` does not cover it. Replace `v1.17.0` with the release you run.
+Replace `vX.Y.Z` with the release you run, as shown by `pve-exporter -version`. Read the script before you install it. It runs as root, and `checksums.txt` does not cover it.
 
 ### Install
 

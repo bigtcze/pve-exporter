@@ -15,7 +15,7 @@ pve-exporter is in **maintenance mode**. This page describes what the maintainer
 
 ## Open Readiness Items
 
-The security and project-readiness work tracked in [issue #11](https://github.com/bigtcze/pve-exporter/issues/11) is assessed in [docs/security/openssf-readiness.md](security/openssf-readiness.md). It includes owner actions that are not yet complete, such as enabling secret scanning and push protection and naming a second maintainer.
+Security and project readiness is assessed in [docs/security/openssf-readiness.md](security/openssf-readiness.md). The assessment lists owner actions that are not yet complete, such as enabling secret scanning and push protection and naming a second maintainer.
 
 ## Not Planned Right Now
 
