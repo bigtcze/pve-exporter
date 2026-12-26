@@ -32,7 +32,7 @@ func overrideString(t testing.TB, target *string, value string) {
 	t.Cleanup(func() { *target = orig })
 }
 
-func writeTestFile(t testing.TB, name, content string) string {
+func writeTestFile(t *testing.T, name, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -173,7 +173,7 @@ func setSmartPaths(t testing.TB, smartPath, procDir string) {
 }
 
 // writeProcDiskstats returns a proc mount point containing a diskstats file.
-func writeProcDiskstats(t testing.TB, content string) string {
+func writeProcDiskstats(t *testing.T, content string) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "diskstats"), []byte(content), 0o600); err != nil {

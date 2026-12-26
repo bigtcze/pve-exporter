@@ -17,10 +17,12 @@ import (
 // virtualPrefixes are the device-name prefixes the collector never exports.
 var virtualPrefixes = []string{"loop", "ram", "zd", "dm-"}
 
-// standardPartition matches standard partition names (sda1, nvme0n1p1). The digit
-// count is bounded, so the check cannot overflow where isPartition's strconv does
-// not, and it covers only the names this fuzzer's seeds use.
-var standardPartition = regexp.MustCompile(`^(sd[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]{1,3})$`)
+// standardPartition matches only names that isPartition also classifies as
+// partitions, so a match in the output is a collector bug. The sd branch allows
+// one or two letters: two letters cannot contain "nvme", so isPartition uses its
+// trailing-digit rule for them. The NVMe digit count is bounded because
+// isPartition's strconv.Atoi overflows on long runs and returns false for them.
+var standardPartition = regexp.MustCompile(`^(sd[a-z]{1,2}[0-9]+|nvme[0-9]+n[0-9]+p[0-9]{1,3})$`)
 
 // hasVirtualPrefix reports whether device is a virtual device the collector skips.
 func hasVirtualPrefix(device string) bool {
@@ -149,9 +151,11 @@ func FuzzDiskstats(f *testing.F) {
 		"   1       0 ramdisk 1 0 8 0 0 0 0 0 0 0 0\n 230       0 zdx 1 0 8 0 0 0 0 0 0 0 0\n",
 		// A repeated device name: the kernel never produces one, but the parser accepts it.
 		"   8       0 sda 1 0 2 0 0 0 0 0 0 0 0\n   8       0 sda 9 0 9 0 0 0 0 0 0 0 0\n",
-		// Odd names that isPartition and the standard-name regexp classify differently.
-		// Both are valid 14-field rows; the collector must not reach a crash or false failure.
-		"   8       0 nvme0n1p+1 1 0 8 0 0 0 0 0 0 0 0\n 259       0 nvmep99999999999999999999 1 0 8 0 0 0 0 0 0 0 0\n",
+		// Names where isPartition's parsing differs from the standard rules: a signed
+		// NVMe suffix (nvme0n1p+1), an NVMe suffix too long for Atoi
+		// (nvmep99999999999999999999), and an sd name containing "nvme" (sdnvmepa1).
+		// Each row has 14 fields. The collector's output must pass the checks.
+		"   8       0 nvme0n1p+1 1 0 8 0 0 0 0 0 0 0 0\n 259       0 nvmep99999999999999999999 1 0 8 0 0 0 0 0 0 0 0\n   8       3 sdnvmepa1 1 0 8 0 0 0 0 0 0 0 0\n",
 		"   8       1 nvme0n1p1 1 0 8 0 0 0 0 0 0 0 0\n   8       2 sdb1 1 0 8 0 0 0 0 0 0 0 0\n",
 	} {
 		f.Add([]byte(seed))
@@ -179,9 +183,11 @@ func FuzzDiskstats(f *testing.F) {
 
 		// Each row of a non-excluded device contributes one series per descriptor, so
 		// a device named by n rows must have n series for each. The registry keeps
-		// the first series of a duplicate, so the count is per row. Exclusion here
-		// uses isPartition, the production rule, so a broken isPartition is caught
-		// by the seeds.
+		// the first series of a duplicate, so the count is per row. Exclusion uses
+		// isPartition, the production rule. If isPartition returns false for a
+		// partition, the emitted check below catches standard names. If it returns
+		// true for a disk, this check skips that disk; TestDiskIOFromDiskstatsFixture
+		// covers that direction.
 		rows := make(map[string]int)
 		for _, s := range stats {
 			rows[s.DeviceName]++
