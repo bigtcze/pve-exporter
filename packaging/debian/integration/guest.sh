@@ -139,6 +139,24 @@ if getent group pve-exporter >/dev/null; then groupdel pve-exporter; fi
 if getent passwd pve-exporter >/dev/null; then fail "service account still exists after userdel"; fi
 pass "service account deleted"
 
+# A2. An account without its group (useradd -N, as some manual installs do) must
+#     install: postinst creates the group and leaves the existing account alone.
+useradd --system -N --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin pve-exporter
+legacy_uid=$(id -u pve-exporter)
+if getent group pve-exporter >/dev/null; then fail "fixture error: group pve-exporter exists before the install"; fi
+apt_install "$old_deb"
+[ "$(id -u pve-exporter)" = "$legacy_uid" ] || fail "install changed the UID of the existing account"
+getent group pve-exporter >/dev/null || fail "install did not create group pve-exporter"
+[ "$(dpkg-query -W -f='${Status}' pve-exporter)" = "install ok installed" ] || fail "package not 'install ok installed' with an account lacking its group"
+[ "$(own "$cfg_dir")" = "root:pve-exporter 750" ] || fail "$cfg_dir is $(own "$cfg_dir"), want root:pve-exporter 750"
+[ "$(own "$cfg")" = "root:pve-exporter 640" ] || fail "$cfg is $(own "$cfg"), want root:pve-exporter 640"
+if enabled; then fail "service enabled by an install over an account lacking its group"; fi
+if active; then fail "service started by an install over an account lacking its group"; fi
+pass "install over an account lacking its group: group created, UID unchanged, service neither enabled nor active"
+apt-get purge -y pve-exporter > /tmp/apt.log 2>&1 || { cat /tmp/apt.log >&2; fail "purge after the account-without-group install failed"; }
+userdel pve-exporter
+if getent group pve-exporter >/dev/null; then groupdel pve-exporter; fi
+
 # B. Fresh install of the old release: account, configuration, no start.
 apt_install "$old_deb"
 getent passwd pve-exporter > /tmp/passwd.line || fail "service account pve-exporter was not created"

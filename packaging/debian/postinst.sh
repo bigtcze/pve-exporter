@@ -14,15 +14,15 @@ systemd_running() {
   [ -d /run/systemd/system ]
 }
 
-# The account may come from a manual installation; reuse it when present.
+# The group comes first: an account may exist without it (useradd -N), and the
+# configuration below needs it. An existing account is never modified; the unit
+# sets Group= explicitly, so its primary group does not matter to the service.
+if ! getent group pve-exporter >/dev/null; then
+  addgroup --system pve-exporter
+fi
 if ! getent passwd pve-exporter >/dev/null; then
-  if getent group pve-exporter >/dev/null; then
-    adduser --system --ingroup pve-exporter --home /nonexistent --no-create-home \
-      --shell /usr/sbin/nologin pve-exporter
-  else
-    adduser --system --group --home /nonexistent --no-create-home \
-      --shell /usr/sbin/nologin pve-exporter
-  fi
+  adduser --system --ingroup pve-exporter --home /nonexistent --no-create-home \
+    --shell /usr/sbin/nologin pve-exporter
 fi
 
 if [ ! -e /etc/pve-exporter ] && [ ! -L /etc/pve-exporter ]; then
