@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -319,9 +320,45 @@ func verifyChecksum(filePath, expectedHash string) error {
 	return nil
 }
 
+// dpkgQueryTimeout bounds the ownership query so a stuck dpkg lock or database
+// cannot hang the updater.
+const dpkgQueryTimeout = 10 * time.Second
+
+// ensureNotPackageManaged refuses self-update when path is owned by a dpkg
+// package, since replacing the file would bypass the package manager. The
+// result is decided by the exit status only (no localized output is parsed):
+// 0 is owned, 1 is not owned, and a missing dpkg-query means the system has no
+// dpkg, so the executable is not managed. Any other failure fails closed.
+func ensureNotPackageManaged(path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), dpkgQueryTimeout)
+	defer cancel()
+	// #nosec G204 -- fixed executable with no shell; path is the resolved path of this process's executable
+	err := exec.CommandContext(ctx, "dpkg-query", "-S", path).Run()
+	if err == nil {
+		return fmt.Errorf("refusing self-update: %s is owned by a Debian package; download the new .deb and run `sudo apt install ./pve-exporter_<version>_<arch>.deb` instead (see https://github.com/bigtcze/pve-exporter/blob/main/docs/admin/update.md#debian-package)", path)
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return nil
+	}
+	return fmt.Errorf("refusing self-update: cannot determine whether %s is owned by a package: %w", path, err)
+}
+
 // SelfUpdate performs the self-update process
 func SelfUpdate(currentVersion string) error {
 	fmt.Println("Checking for updates...")
+
+	// Resolve and check the executable before any network access or file change.
+	execPath, err := executablePath()
+	if err != nil {
+		return err
+	}
+	if err := ensureNotPackageManaged(execPath); err != nil {
+		return err
+	}
 
 	release, err := CheckLatestVersion()
 	if err != nil {
@@ -346,11 +383,6 @@ func SelfUpdate(currentVersion string) error {
 	}
 
 	fmt.Printf("Downloading %s...\n", getBinaryName())
-
-	execPath, err := executablePath()
-	if err != nil {
-		return err
-	}
 
 	tmpPath, err := downloadBinary(downloadURL, execPath)
 	if err != nil {

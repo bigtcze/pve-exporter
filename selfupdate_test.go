@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -44,7 +45,18 @@ func withSeams(t *testing.T, apiURL string, exec string) *int {
 		restartCommand = origCmd
 		maxReleaseJSONBytes, maxChecksumsBytes, maxBinaryBytes = origLimits[0], origLimits[1], origLimits[2]
 	})
+	// Default to a host where the executable is not package-owned, so the
+	// tests do not depend on the dpkg database of the machine running them.
+	fakeDpkgQuery(t, 1)
 	return &restarts
+}
+
+// fakeDpkgQuery puts a dpkg-query on the front of PATH that exits with status exit.
+func fakeDpkgQuery(t *testing.T, exit int) {
+	t.Helper()
+	dir := t.TempDir()
+	writeScript(t, dir, "dpkg-query", fmt.Sprintf("exit %d", exit))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func sha256Hex(data []byte) string {
@@ -62,6 +74,7 @@ type releaseServer struct {
 	checksumErr int     // non-zero status for checksums.txt
 	binaryErr   int     // non-zero status for the binary asset
 	srv         *httptest.Server
+	hits        atomic.Int32 // every request, to prove a refusal makes no network access
 }
 
 func newReleaseServer(t *testing.T, tag string, binary []byte, checksums string) *releaseServer {
@@ -93,7 +106,10 @@ func newReleaseServer(t *testing.T, tag string, binary []byte, checksums string)
 		}
 		_, _ = w.Write([]byte(*rs.checksums))
 	})
-	rs.srv = httptest.NewServer(mux)
+	rs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rs.hits.Add(1)
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(rs.srv.Close)
 	return rs
 }
@@ -734,6 +750,57 @@ func TestSelfUpdateNegativePaths(t *testing.T) {
 		}
 		f.assertOriginalUntouched(t)
 	})
+}
+
+func TestSelfUpdateDpkgOwnership(t *testing.T) {
+	payload := []byte("#!/bin/sh\necho \"pve-exporter version=v2.0.0\"\n")
+	sums := fmt.Sprintf("%s  %s\n", sha256Hex(payload), getBinaryName())
+
+	tests := []struct {
+		name    string
+		exit    int // dpkg-query exit status; -1 removes dpkg-query from PATH
+		wantErr string
+	}{
+		{name: "owned by a package refuses", exit: 0, wantErr: "owned by a Debian package"},
+		{name: "not owned proceeds", exit: 1},
+		{name: "dpkg-query missing proceeds", exit: -1},
+		{name: "other exit status fails closed", exit: 2, wantErr: "cannot determine"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newSelfUpdateFixture(t, "v2.0.0", payload, sums)
+			restarts := withSeams(t, f.rs.srv.URL+"/release", f.exe)
+			if tt.exit < 0 {
+				t.Setenv("PATH", t.TempDir())
+			} else {
+				fakeDpkgQuery(t, tt.exit)
+			}
+
+			err := SelfUpdate("v1.0.0")
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("SelfUpdate: %v", err)
+				}
+				if *restarts != 1 {
+					t.Fatalf("restart calls = %d, want 1", *restarts)
+				}
+				if got, _ := os.ReadFile(f.exe); string(got) != string(payload) {
+					t.Fatal("executable not replaced")
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if n := f.rs.hits.Load(); n != 0 {
+				t.Fatalf("refused update made %d HTTP request(s), want 0", n)
+			}
+			if *restarts != 0 {
+				t.Fatal("restart on refused update")
+			}
+			f.assertOriginalUntouched(t)
+		})
+	}
 }
 
 func TestSelfUpdateRestartOnlyOnSuccess(t *testing.T) {
