@@ -17,7 +17,7 @@ Each signal answers a different question:
 |--------|--------------|-------|---------------|
 | `/health` | `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9221/health` | The HTTP server answers (200) | API access or collector results |
 | Prometheus `up{job="proxmox"}` | Prometheus or Grafana Explore | The last scrape of `/metrics` succeeded | Whether the API works |
-| `pve_exporter_up` | `curl -fsS http://localhost:9221/metrics \| grep '^pve_exporter_up '` | `1`: authentication and node discovery succeeded. `0`: one of them failed, and the local collectors are skipped too | Later collector failures |
+| `pve_exporter_up` | `curl -fsS http://localhost:9221/metrics \| grep '^pve_exporter_up '` | `1`: authentication and node discovery succeeded. `0`: one of them failed, and the local collectors are skipped too | Later collector failures. If the API hangs, the scrape can end before this value is returned |
 | Collector series | `curl -fsS http://localhost:9221/metrics \| grep '^pve_vm_status'` | Whether that collector returned data in this scrape | Why a series is missing |
 | Journal `ERROR` lines | `sudo journalctl -u pve-exporter -n 200 --no-pager` | Which request or parser failed, with the HTTP status or TLS error | Local-input failures, which often log nothing |
 
@@ -26,6 +26,7 @@ Combine the signals to find the section to read:
 | What you see | Meaning | Check next |
 |--------------|---------|------------|
 | Service is not `active`, or `/health` does not answer | The process is not running or not listening | [Service running but metrics missing](#service-running-but-metrics-missing) |
+| `/metrics` times out or returns an empty reply | The API is probably not answering, and the scrape runs past a time limit | [Service running but metrics missing](#service-running-but-metrics-missing) |
 | `/health` 200, `pve_exporter_up 0` | Authentication or node discovery failed. All API and local collectors are skipped | [API 401](#api-401), [API 403](#api-403), [TLS failures](#tls-failures), or the network causes in [Service running but metrics missing](#service-running-but-metrics-missing), by the `ERROR` line |
 | `/health` 200, `pve_exporter_up 1`, some series missing | Authentication works. One collector failed or lacks a privilege | The journal line that names the collector, then [API 403](#api-403), [Missing VM or container data](#missing-vm-or-container-data), [Absent SMART readings](#absent-smart-readings) or [Absent sensor readings](#absent-sensor-readings) |
 | `/health` 200, Prometheus `up` 0 | The scrape failed or timed out | [Service running but metrics missing](#service-running-but-metrics-missing) |
@@ -54,25 +55,29 @@ Interpret the result:
   - With `Restart=on-failure`, the unit can show `activating (auto-restart)` between attempts. Read the journal for the reason, not only the status.
 
   After the fix, run `sudo systemctl restart pve-exporter`.
-- **`pve_exporter_up 0`.** Read the `ERROR` line:
+- **`pve_exporter_up 0`.** The exporter answered, and an API request failed. Read the `ERROR` line:
   - `status: 401`: [API 401](#api-401).
   - `status: 403`: [API 403](#api-403).
   - `x509` or `tls:`: [TLS failures](#tls-failures).
-  - `connect: connection refused`, `no such host` or `context deadline exceeded`: the network causes below.
+  - `connect: connection refused` or `no such host`: the network causes below.
+  - `context deadline exceeded`: the API did not answer in time; see the timeout bullet below.
 
   With token authentication, these errors appear on `failed to fetch nodes`. With password authentication, a failed login appears on `failed to authenticate`, whatever the cause. Choose the section by the status or error text, not by the start of the line.
 - **`pve_exporter_up 1`, but some metrics are missing.** Find the collector in the journal, then use its section.
 - **The `curl` works, but Prometheus `up` is 0.** The problem is between Prometheus and the exporter. Run the `/health` check from the Prometheus host, not from the exporter host, with your exporter's name: `curl -s -o /dev/null -w '%{http_code}\n' http://pve-exporter:9221/health`. A `listen_address` on loopback, such as `127.0.0.1:9221`, is unreachable from other hosts, and a firewall can block port 9221. Check `listen_address` with `sudo grep -E '^\s*listen_address:' /etc/pve-exporter/config.yml`, and see [Endpoint Exposure, TLS and File Permissions](configuration.md#endpoint-exposure-tls-and-file-permissions). Then compare the scrape duration in `pve_exporter_scrape_duration_seconds` with the job's `scrape_timeout` in [Verify the Scrape](prometheus.md#verify-the-scrape).
 - **A series is on `/metrics` but not in Prometheus.** Check the job's `metric_relabel_configs`. The `proxmox-local` job drops the API families by design; see [One Full Exporter and Local-Only Exporters](prometheus.md#one-full-exporter-and-local-only-exporters).
-- **The `curl` is slow or times out.** `/health` still returns 200. The journal shows `context deadline exceeded` on the API call. `proxmox.timeout` limits each API request, and the scrape timeout covers the whole collection, as described in [prometheus.md](prometheus.md#verify-the-scrape).
+- **The `curl` times out or returns an empty reply.** The API is probably not answering, for example because a firewall silently drops the connection. `/health` still returns 200. The result depends on the authentication method, here with the default `proxmox.timeout` of 30s:
+  - Token: the exporter tries three times, about 90 seconds in total, which is longer than the server's [60-second write limit](update.md#verify-the-running-version). `curl --max-time 60` exits 28, and `curl` without a limit exits 52 with `Empty reply from server`. The journal shows `ERROR failed to fetch nodes ... context deadline exceeded` only after about 90 seconds.
+  - Password, when the login gets no answer: the exporter tries once, so `pve_exporter_up 0` arrives after about 30 seconds, with `ERROR failed to authenticate ... context deadline exceeded`.
 
-Network causes, each with `pve_exporter_up 0`:
+  Prometheus shows `up` 0 when the scrape takes longer than its `scrape_timeout`. Run the network checks below.
+
+Network causes that give `pve_exporter_up 0`:
 
 - Connection refused, for example a wrong `port`: `ERROR failed to fetch nodes error="max retries exceeded: Get \"https://proxmox.example.com:8006/api2/json/nodes\": dial tcp <address>:8006: connect: connection refused"`.
 - Unknown host name: `ERROR failed to fetch nodes error="... dial tcp: lookup proxmox.example.com on <dns-server>: no such host"`.
-- Timeout: `ERROR failed to fetch nodes error="... context deadline exceeded"`.
 
-Check the `host` and `port` values in the file, using `sudo grep -E '^\s*(host|port|timeout):' /etc/pve-exporter/config.yml`. Check that the name resolves on the exporter host, and that the Proxmox node answers on that port.
+Network checks, also for a timeout: check the `host` and `port` values in the file, using `sudo grep -E '^\s*(host|port|timeout):' /etc/pve-exporter/config.yml`. Check that the name resolves on the exporter host, that the Proxmox node answers on that port, and that no firewall silently drops the connection.
 
 ## API 401
 
@@ -107,13 +112,15 @@ A 403 means the token or user lacks a privilege on a path. With privilege separa
 Diagnostic:
 
 ```bash
-# As root on a Proxmox node
+# As root on a Proxmox node, with token authentication
 pveum user token permissions monitoring@pve exporter
+# As root on a Proxmox node, with password authentication
+pveum user permissions monitoring@pve
 # On the exporter host
 sudo journalctl -u pve-exporter -n 200 --no-pager | grep 'status: 403'
 ```
 
-Expected result: the `pveum` output lists the paths and the effective privileges of the token. Compare them with the privileges in the [ACL scope](install.md#acl-scope) table. The journal names each request that failed with 403, in this form:
+Expected result: each `pveum` command lists the paths and the effective privileges of the token or user. Compare them with the privileges in the [ACL scope](install.md#acl-scope) table. The journal names each request that failed with 403, in this form:
 
 - `ERROR failed to fetch cluster status error="API request failed with status: 403"`
 - `ERROR failed to fetch node status node=pve1 error="API request failed with status: 403"`
@@ -156,37 +163,42 @@ Corrective action: if the list request fails, see [API 403](#api-403). If guests
 
 ## TLS failures
 
-Diagnostic: run this as the service user. It needs no credentials. Replace `proxmox.example.com` with the `host` value from your configuration, and use the CA file you installed:
+Diagnostic: run the first command as the service user. It needs no credentials. Replace `proxmox.example.com` with the `host` value from your configuration, and use the CA file you installed. The other two commands read the exporter's journal and its environment:
 
 ```bash
 sudo -u pve-exporter curl -sS -o /dev/null -w '%{http_code}\n' --cacert /etc/pve-exporter/pve-root-ca.pem https://proxmox.example.com:8006/api2/json/version
 sudo journalctl -u pve-exporter -n 200 --no-pager | grep -E 'x509|tls:'
+systemctl show -p Environment pve-exporter | grep -o 'SSL_CERT_FILE=[^ ]*'
 ```
 
 If the CA file is not installed yet, leave out `--cacert`. curl then uses the system store, and the result shows only whether the system store trusts the certificate.
 
-Expected result: an HTTP status such as `401` means the TLS handshake and verification succeeded. Without credentials, the API normally returns 401. Exit status 60 means verification failed, and curl prints the reason on stderr.
+The curl check proves that the CA file trusts the certificate for this host name. It does not prove that the service trusts it. The exporter does not read the file that you pass to curl. It uses the system store, and the CA file only if its unit sets `SSL_CERT_FILE`. So curl can succeed while the journal still shows `unknown authority`.
+
+Expected result: an HTTP status such as `401` means that the TLS handshake and verification succeeded for curl. Exit status 60 means verification failed, and curl prints the reason on stderr. The third command prints `SSL_CERT_FILE=/etc/pve-exporter/pve-root-ca.pem` when the service uses the CA. It prints nothing when the variable is not set.
 
 Each cause gives a distinct result:
 
 | Cause | curl (exit status and stderr) | Exporter journal |
 |-------|-------------------------------|------------------|
-| Trusted CA and matching name | Exit 0, `401` | No `x509` line |
+| Trusted CA, matching name, and the service uses the CA | Exit 0, `401` | No `x509` line |
+| Trusted CA, matching name, but the service does not use the CA | Exit 0, `401` | `x509: certificate signed by unknown authority` |
 | Certificate from an untrusted CA | Exit 60, `unable to get local issuer certificate` | `x509: certificate signed by unknown authority` |
 | Name not in the certificate | Exit 60, `no alternative certificate subject name matches target hostname 'proxmox.example.com'` | `x509: certificate is valid for <names in certificate>, not <host>` |
 | Expired certificate | Exit 60, `certificate has expired` | `x509: certificate has expired or is not yet valid` |
-| `host` is an IP address the certificate does not list | Exit 60, `no alternative certificate subject name matches target ipv4 address '192.0.2.10'` | `x509: cannot validate certificate for 192.0.2.10 because it doesn't contain any IP SANs` |
+| `host` is an IP address, and the certificate lists other names | Exit 60, `no alternative certificate subject name matches target ipv4 address '192.0.2.10'` | `x509: certificate is valid for <names in certificate>, not 192.0.2.10` |
+| `host` is an IP address, and the certificate has no IP SANs | Exit 60, same as the row above | `x509: cannot validate certificate for 192.0.2.10 because it doesn't contain any IP SANs` |
 
 With token authentication, the TLS message appears on `failed to fetch nodes`. With password authentication, it appears on `failed to authenticate`. In both cases `pve_exporter_up` is 0.
 
 Corrective action:
 
-- **Untrusted CA:** install the Proxmox CA as in [Verified Proxmox CA Setup](configuration.md#verified-proxmox-ca-setup).
-- **Name not in the certificate, or IP address without an IP SAN:** set `host` to a name that the certificate lists in its Subject Alternative Names. The check is in [step 2 of that procedure](configuration.md#verified-proxmox-ca-setup).
+- **Untrusted CA, or curl passes but the journal shows `unknown authority`:** install and check the CA as in steps 1 to 3 of [Verified Proxmox CA Setup](configuration.md#verified-proxmox-ca-setup). Then complete step 4 there: create the drop-in that sets `SSL_CERT_FILE`, set `insecure_skip_verify: false`, and run `sudo systemctl daemon-reload` and `sudo systemctl restart pve-exporter`. A restart alone does not load a new drop-in.
+- **Name not in the certificate, or an IP address the certificate does not list:** set `host` to a name that the certificate lists in its Subject Alternative Names. The check is in [step 2 of that procedure](configuration.md#verified-proxmox-ca-setup).
 - **Expired certificate:** renew the certificate on the Proxmox node, then run the curl check again.
 - **Verification is off:** `insecure_skip_verify: true` hides all of these failures, and the exporter logs `WARN TLS certificate verification is disabled, this is insecure for production use` at startup. After the CA is installed and the name matches, set it to `false`. See [Endpoint Exposure, TLS and File Permissions](configuration.md#endpoint-exposure-tls-and-file-permissions).
 
-After any fix, restart the service with `sudo systemctl restart pve-exporter`. The exporter reads its configuration and CA only at startup. Then run the curl check again.
+After a fix, restart with `sudo systemctl restart pve-exporter`. Run `sudo systemctl daemon-reload` first if you changed a drop-in or the unit. Then check `pve_exporter_up` and the journal of the new run, not only the curl result. [Step 5 of that procedure](configuration.md#verified-proxmox-ca-setup) prints only the journal of the current run.
 
 ## Absent SMART readings
 
@@ -211,13 +223,13 @@ Journal messages by cause:
 - **File unreadable:** `ERROR failed to read SMART data file`.
 - **File not valid JSON:** `ERROR failed to parse SMART data JSON`.
 - **File missing:** no line. All SMART series are absent.
-- **Fresh file with no disks:** no line. The file exists, but it has an empty `disks` list. This happens when `smartctl`, `lsblk` or `python3` is missing, because the script still writes the file. Its errors go to cron, not to the exporter journal.
+- **Fresh file with no disks:** no line. The file exists, but it has an empty `disks` list. This happens when `smartctl`, `lsblk` or `python3` is missing, because the script still writes the file. Cron receives the script's own errors, such as `lsblk: command not found`, not the exporter journal. The script discards the stderr of `smartctl` and `python3`, so those print nothing.
 
 Corrective action:
 
-- **Missing file:** install the collector as in [SMART](hardware.md#smart), and run it once as root: `sudo /usr/local/bin/pve-smart-collector.sh`. Then check the file again.
-- **Stale file:** check that `/etc/cron.d/pve-smart-collector` exists and runs every 5 minutes. Run the collector once, as above, then check the modification time with `stat`.
-- **Fresh file with no disks:** check the tools the script needs: `command -v smartctl lsblk flock python3`. Install the missing ones as in [SMART](hardware.md#smart), then run the collector once.
+- **Missing file:** install the collector as in [SMART](hardware.md#smart), and run it once as root: `sudo /usr/local/bin/pve-smart-collector.sh`. Then check the file again. If `flock` is missing, the script exits before it writes, so no file is created. Install `util-linux`.
+- **Stale file:** check that `/etc/cron.d/pve-smart-collector` exists and runs every 5 minutes. If `flock` is missing, the file is not updated, so install `util-linux`. Run the collector once, as above, then check the modification time with `stat`.
+- **Fresh file with no disks:** check the tools. The script calls `/usr/sbin/smartctl` by full path, so check that path with `ls -l /usr/sbin/smartctl`, and the others with `command -v lsblk python3`. Install the missing ones as in [SMART](hardware.md#smart), then run the collector once.
 - **Single disk missing:** a disk that the script cannot read, or a field it cannot parse, has no series. See [Missing or Unavailable Inputs](hardware.md#missing-or-unavailable-inputs).
 
 Do not give the exporter root, sudo rules or the `disk` group to read SMART data. See [SMART](hardware.md#smart).
@@ -292,7 +304,8 @@ Messages, grouped by the next step:
 | `refusing update: latest release tag ... is not a stable vMAJOR.MINOR.PATCH version` | The latest tag is a prerelease or not canonical. Nothing is downloaded. Use [Manual Update](update.md#manual-update) with a stable tag |
 | `cannot compare current version ...` | The version of the binary you invoked is not a valid version. Use [Manual Update](update.md#manual-update) |
 | `no binary found for platform linux/...` | The release has no asset for this platform. See [ARMv7 self-update](#armv7-self-update) |
-| `failed to create temp file`, `failed to write binary`, `failed to chmod binary`, or `failed to backup current binary` | A permission or disk problem in `/usr/local/bin`. Run as root with `sudo`, check disk space and directory permissions, then retry |
+| `failed to create temp file`, `failed to chmod binary`, or `failed to backup current binary` | A permission problem in `/usr/local/bin`. Run as root with `sudo`, check the directory permissions, then retry |
+| `failed to write binary` | A full disk, or a download that was interrupted or larger than the size limit. Check disk space, then retry. If it repeats, use [Manual Update](update.md#manual-update) |
 | `checksums.txt not found`, `failed to download checksums`, `no checksum found for ...`, or `checksum verification failed` | The binary cannot be verified, so the update is refused. Retry later. If the checksum fails, do not install that binary. Check the release, or use [Manual Update](update.md#manual-update) |
 | `downloaded file is not a valid executable` | The new file does not run. Do not install it. Use [Manual Update](update.md#manual-update) |
 | `failed to install new binary`, `CRITICAL: Failed to restore backup`, or `Warning: Failed to restart service` | The binary was replaced or partly moved. See the corrective action below |
@@ -324,6 +337,7 @@ Interpret the result:
 
 - **The versions differ and `ExecStart` names another path.** The unit starts a different binary. Correct the path in the unit with `sudo systemctl edit --full pve-exporter`, then run `sudo systemctl daemon-reload` and restart.
 - **The `ss` output names a process other than the `MainPID`.** Another process holds port 9221, and the scrape reaches that process. Stop that process, or change `listen_address`, then restart the service.
+- **`-version` and `pve_exporter_build_info` both show the old release.** The binary was not replaced: either the update did not run, or it failed before replacement. Read the messages in [Failed self-update](#failed-self-update), then install the release again. Use [Manual Update](update.md#manual-update) if self-update keeps failing.
 - **The versions still differ after a restart, and `ExecStart` and the listener are correct.** Confirm that the restart succeeded: `sudo systemctl is-active pve-exporter` should print `active`, and the last `starting pve-exporter` line in `sudo journalctl -u pve-exporter -n 50 --no-pager` carries the version it started with. If the unit is not `active`, or the line is missing or shows the old version, read the journal for the error.
 
 Corrective action: run `sudo systemctl restart pve-exporter`, then repeat the diagnostic. Use [roll back](update.md#roll-back) only when the new version is installed and running, and it does not work. `pve_exporter_build_info` needs v1.13.0 or later. For an older release, see the note in [Verify the Running Version](update.md#verify-the-running-version).
@@ -370,14 +384,8 @@ The NVMe `pve_disk_percentage_used` of 0 is a value the drive reported. If the h
 
 ## ARMv7 self-update
 
-Self-update looks for `pve-exporter-linux-arm`. The release workflow publishes `pve-exporter-linux-armv7`. On ARMv7, self-update finds no binary and fails with `no binary found for platform linux/arm`, when a newer release exists. If the binary is already current, it reports that and exits without error.
+Symptom: `-selfupdate` fails with `no binary found for platform linux/arm` on an ARMv7 host (`uname -m` prints `armv7l`) when a newer release exists.
 
-Diagnostic:
+Cause: self-update requests an asset name that the release does not publish.
 
-```bash
-uname -m
-```
-
-Expected result: `armv7l`.
-
-Corrective action: update manually with [Manual Update](update.md#manual-update). It selects `pve-exporter-linux-armv7` for `armv7l`.
+Fix: update manually. [Self-Update](update.md#self-update) explains that ARMv7 requires manual updates, and [Manual Update](update.md#manual-update) selects the correct asset.
