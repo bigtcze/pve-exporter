@@ -13,6 +13,7 @@ shellcheck = "0.12.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 "aqua:zizmorcore/zizmor" = "1.33.1"
 "aqua:mvdan/sh" = "3.15.0"
+"aqua:jqlang/jq" = "1.8.2"
 
 [tasks.test]
 description = "Run Go regressions and race detector"
@@ -45,7 +46,7 @@ shfmt -d $(git ls-files '*.sh' ':!packaging/debian/integration/guest.sh' ':!scri
 """
 
 [tasks.check]
-description = "Run formatting checks, lint, shell lint and tests (no Docker or network)"
+description = "Run formatting checks, lint, shell lint and tests (no Docker; first run downloads Go modules and tools)"
 run = """
 mise run fmt-check
 mise run lint
