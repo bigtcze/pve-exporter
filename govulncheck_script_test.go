@@ -192,6 +192,11 @@ func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
 		if err == nil {
 			t.Fatalf("script succeeded on a go.mod without a go line; stderr: %s", stderr)
 		}
+		// The exit status alone would also pass when jq is missing, so check the
+		// message that names this failure.
+		if !strings.Contains(stderr, "no go or toolchain line") {
+			t.Errorf("stderr = %q, want it to contain %q", stderr, "no go or toolchain line")
+		}
 		if _, statErr := os.Stat(filepath.Join(fixtures, "base.toolchain")); statErr == nil {
 			t.Error("base was scanned although go.mod has no go line")
 		}

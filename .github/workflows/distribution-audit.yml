@@ -52,13 +52,15 @@ jobs:
         working-directory: ${{ steps.release.outputs.dir }}
         run: |
           set -euo pipefail
-          # Every release binary must be listed in checksums.txt and match it.
+          # Every release binary must be listed in checksums.txt and downloaded.
           for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
             grep -q " $f\$" checksums.txt || { echo "::error::$f missing from checksums.txt" >&2; exit 1; }
+            [[ -e "$f" ]] || { echo "::error::$f is listed in checksums.txt but was not downloaded" >&2; exit 1; }
           done
-          # Every listed file that is present must match. The binaries are present
-          # (checked above), so this verifies them; a listed-but-missing file is
-          # caught by the collector check below.
+          # Verify the downloaded files against their listed digests. checksums.txt
+          # also lists the Debian packages (from the first release with packages),
+          # which this step does not download, so --ignore-missing skips those lines.
+          # The binaries are required above; the collector is checked below.
           sha256sum -c --ignore-missing checksums.txt
           # The SMART collector is an asset from the first release after v1.17.0.
           # Older releases publish and list neither file, so both checks are skipped.
