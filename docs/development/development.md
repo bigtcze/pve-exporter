@@ -6,7 +6,7 @@ Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md). The engineer
 
 [mise](https://mise.jdx.dev/) provides every tool the repository uses:
 
-- **Go** is not pinned in `mise.toml`. It comes from the `go` line in `go.mod`, because `mise.toml` sets `idiomatic_version_file_enable_tools = ["go"]`. Go is deliberately left out of `mise.lock` (`lockfile_idiomatic_version_files = false`). mise downloads the Go archive and verifies it against the SHA-256 that `go.dev` publishes next to it, so a `go.mod`-only bump installs with `mise install --locked` and needs no lock update. Every other tool stays in `mise.lock` and is checked against it.
+- **Go** is not pinned in `mise.toml`. It comes from the `go` line in `go.mod`, because `mise.toml` sets `idiomatic_version_file_enable_tools = ["go"]`. Go is deliberately left out of `mise.lock` (`lockfile_idiomatic_version_files = false`). mise downloads the Go archive and checks it against the `.sha256` file served from the same download host (`dl.google.com`). This is a same-origin check, not a digest committed to this repository, so it guards against corruption and a mismatched mirror but not against a compromised host. A `go.mod`-only bump installs with `mise install --locked` and needs no lock update. Every other tool stays in `mise.lock` and is checked against it. A mise older than the CI pin (`.github/actions/setup-mise/action.yml`) does not know `lockfile_idiomatic_version_files` and can fail on a Go bump or rewrite `mise.lock`; run `mise self-update` to at least the version CI pins.
 - **Pinned tools** are listed in the `[tools]` section of [`mise.toml`](../../mise.toml): golangci-lint, actionlint, ShellCheck, shfmt, gosec, gitleaks, zizmor, promtool (Prometheus), govulncheck, jq (reads govulncheck's JSON in `scripts/govulncheck.sh`), and nFPM, which builds the Debian packages (see [release.md](release.md)). Their versions are in that file; do not copy them into other documents.
 
 From the repository root:
@@ -26,7 +26,7 @@ The `[tasks]` section of `mise.toml` defines each check, such as `mise run test`
 |-----|------|
 | Go version | `go.mod` (read by mise) |
 | Lint, format, security and asset tool versions | `mise.toml` `[tools]` |
-| Tool archive checksums | `mise.lock` (committed; `mise install --locked` checks it). Go is excluded: its checksum comes from upstream at install time |
+| Tool archive checksums | `mise.lock` (committed; `mise install --locked` checks it). Go is excluded: its archive is checked against the same-origin `.sha256` at install time (see above) |
 | mise itself: version and SHA-256 of the binary | `.github/actions/setup-mise/action.yml` (Renovate updates both together) |
 | Go module dependencies | `go.mod`, `go.sum` (Renovate updates both) |
 | GitHub Actions | `.github/workflows/*.yml`, each `uses:` pinned to a full commit SHA |
