@@ -32,6 +32,9 @@ cat "$GOVULN_FIXTURES/$which.json"
 const (
 	calledA = `{"finding":{"osv":"GO-2026-0001","fixed_version":"v1.2.3","trace":[{"module":"example.com/dep","version":"v1.0.0","package":"example.com/dep/pkg","function":"Dangerous"}]}}`
 	calledB = `{"finding":{"osv":"GO-2026-0002","fixed_version":"v2.0.0","trace":[{"module":"example.com/other","version":"v1.0.0","package":"example.com/other","function":"Parse"}]}}`
+	// Same advisory and package as calledDec, but the call is on another receiver.
+	calledDecParse   = `{"finding":{"osv":"GO-2026-0004","fixed_version":"v1.2.3","trace":[{"module":"example.com/codec","version":"v1.0.0","package":"example.com/codec","receiver":"Dec","function":"Parse"}]}}`
+	calledOtherParse = `{"finding":{"osv":"GO-2026-0004","fixed_version":"v1.2.3","trace":[{"module":"example.com/codec","version":"v1.0.0","package":"example.com/codec","receiver":"Other","function":"Parse"}]}}`
 	// Imported module only: no function in the trace.
 	importedOnly = `{"finding":{"osv":"GO-2026-0003","fixed_version":"v3.0.0","trace":[{"module":"example.com/module","version":"v1.0.0"}]}}`
 	// The same advisory, but now called at a different symbol.
@@ -84,6 +87,24 @@ func TestGovulncheckNewSinceScript(t *testing.T) {
 			base:    []string{configLine, calledA},
 			head:    []string{configLine, calledNewSymbol},
 			wantErr: "GO-2026-0001",
+		},
+		{
+			name:    "new call on another receiver of the same advisory fails",
+			base:    []string{configLine, calledDecParse},
+			head:    []string{configLine, calledDecParse, calledOtherParse},
+			wantErr: "GO-2026-0004",
+		},
+		{
+			name:    "stream without a config message fails closed",
+			base:    []string{configLine},
+			head:    []string{calledA},
+			wantErr: "no config message",
+		},
+		{
+			name:    "empty scanner output fails closed",
+			base:    []string{configLine},
+			head:    []string{},
+			wantErr: "no config message",
 		},
 		{
 			name:    "finding removed on head passes",

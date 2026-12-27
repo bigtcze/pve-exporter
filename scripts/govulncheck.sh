@@ -22,6 +22,10 @@ fail() {
   echo "govulncheck: $*" >&2; exit 1
 }
 
+# jq reads the JSON stream. Fail with a clear message rather than a bare
+# "command not found" from inside a command substitution.
+command -v jq >/dev/null || fail "jq not found on PATH (install it with mise install)"
+
 # findings_of DIR: prints sorted "OSV symbol" lines for symbol-level findings in
 # the module at DIR. Exits non-zero when the scan or the JSON is unusable.
 findings_of() {
@@ -38,9 +42,17 @@ findings_of() {
     rm -f "$out" "$out.err"
     fail "govulncheck produced unreadable JSON in $dir"
   fi
+  # govulncheck always emits a config message first. Without one (for example
+  # empty output with exit 0), nothing was scanned, so the result is not a pass.
+  if ! jq -e -s 'any(.[]; has("config"))' "$out" >/dev/null 2>&1; then
+    rm -f "$out" "$out.err"
+    fail "govulncheck produced no config message in $dir; the scan did not run"
+  fi
+  # The receiver is part of the symbol: a call to (*Other).Parse is not the same
+  # finding as a call to (*Dec).Parse.
   if ! jq -r 'select(has("finding")) | .finding
       | select(any(.trace[]?; .function? != null))
-      | "\(.osv) \(.trace[0].package // .trace[0].module)#\(.trace[0].function)"' \
+      | "\(.osv) \(.trace[0].package // .trace[0].module)#\(if .trace[0].receiver then "(*" + .trace[0].receiver + ")." else "" end)\(.trace[0].function)"' \
     "$out" | sort -u; then
     rm -f "$out" "$out.err"
     fail "could not read findings from govulncheck output in $dir"

@@ -83,7 +83,12 @@ jobs:
           for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
             echo "== $f"
             mise exec -- govulncheck -mode binary -format json "$PWD/$f" > "$f.json"
-            jq -e -s 'all(type == "object")' "$f.json" >/dev/null
+            # Empty output also passes "all objects", so require a config message:
+            # govulncheck emits one for every scan it runs.
+            jq -e -s 'all(type == "object") and any(.[]; has("config"))' "$f.json" >/dev/null || {
+              echo "::error::no usable govulncheck report for $f (missing config message)" >&2
+              exit 1
+            }
             findings="$(jq -c 'select(has("finding"))' "$f.json" | wc -l)"
             echo "findings: $findings"
             if [[ "$findings" -ne 0 ]]; then
