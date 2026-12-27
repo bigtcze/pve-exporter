@@ -19,7 +19,6 @@ runs:
     - name: Set up mise and tools
       uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       with:
-        # renovate: datasource=github-release-attachments depName=jdx/mise extractVersion=^v(?<version>.+)$
-        version: 2026.12.16
+        version: v2026.12.16
         sha256: 18b1203efc742337a38bac69d0ad0e083ac1209c1f0f5ba63d69cce79d5cc3c5
         cache: ${{ inputs.cache }}
