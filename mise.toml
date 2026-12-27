@@ -1,6 +1,9 @@
 # Read the exact Go version from the existing go.mod (do not duplicate it).
 [settings]
+# Go comes from go.mod and is not locked: its archive is verified against upstream
+# sha256 (see docs/development/development.md), so a go.mod-only bump needs no lock update.
 idiomatic_version_file_enable_tools = ["go"]
+lockfile_idiomatic_version_files = false
 
 [tools]
 golangci-lint = "2.16.0"
