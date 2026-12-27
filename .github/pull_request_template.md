@@ -23,4 +23,4 @@
 
 ---
 
-**Do not paste secrets.** No API tokens, passwords or private hostnames. Redact metric dumps. For a suspected vulnerability, do not open a pull request; use [SECURITY.md](SECURITY.md).
+**Do not paste secrets.** No API tokens, passwords or private hostnames. Redact metric dumps. For a suspected vulnerability, do not open a pull request; use [SECURITY.md](https://github.com/bigtcze/pve-exporter/blob/main/.github/SECURITY.md).

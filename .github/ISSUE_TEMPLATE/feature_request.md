@@ -3,9 +3,9 @@ name: Feature or change request
 about: Propose a change. The project is in maintenance mode, so discuss it before any work starts.
 ---
 
-**Do not post secrets.** Remove API tokens, passwords and private hostnames. Security problems must not be reported here; use [.github/SECURITY.md](../SECURITY.md).
+**Do not post secrets.** Remove API tokens, passwords and private hostnames. Security problems must not be reported here; use [.github/SECURITY.md](https://github.com/bigtcze/pve-exporter/blob/main/.github/SECURITY.md).
 
-The project is in maintenance mode (see [docs/ROADMAP.md](../../docs/ROADMAP.md)). New features need prior agreement, and changes to metrics, configuration, CLI flags or release asset names are compatibility decisions for the maintainer.
+The project is in maintenance mode (see [docs/ROADMAP.md](https://github.com/bigtcze/pve-exporter/blob/main/docs/ROADMAP.md)). New features need prior agreement, and changes to metrics, configuration, CLI flags or release asset names are compatibility decisions for the maintainer.
 
 ## Problem
 
