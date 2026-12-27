@@ -18,6 +18,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -70,6 +71,7 @@ jobs:
 
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -84,14 +86,25 @@ jobs:
       - name: Run gosec
         run: mise exec -- gosec ./...
 
+      - name: Run govulncheck for new called vulnerabilities (pull request)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: mise exec -- scripts/govulncheck.sh --new-since "$BASE_SHA"
+
       - name: Run govulncheck
-        run: mise exec -- govulncheck ./...
+        if: github.event_name != 'pull_request'
+        run: mise exec -- scripts/govulncheck.sh
 
       - name: Run gitleaks
         run: mise exec -- gitleaks git --redact .
 
+      - name: Run zizmor (workflow security, offline, high severity)
+        run: mise exec -- zizmor --offline --min-severity high .github
+
   reproducible-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -114,6 +127,7 @@ jobs:
 
   debian-package:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -133,6 +147,7 @@ jobs:
     needs: [test, security, reproducible-build, debian-package]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     env:
       TEST_RESULT: ${{ needs.test.result }}
