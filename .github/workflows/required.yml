@@ -32,14 +32,8 @@ jobs:
       - name: Download dependencies
         run: mise exec -- go mod download
 
-      - name: Check gofmt
-        run: |
-          unformatted="$(mise exec -- gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            echo "Files not formatted with gofmt:" >&2
-            echo "$unformatted" >&2
-            exit 1
-          fi
+      - name: Check formatting
+        run: mise run fmt-check
 
       - name: Run tests with race detector and coverage
         run: mise exec -- go test -race -covermode=atomic -coverprofile=coverage.out ./...

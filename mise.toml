@@ -25,6 +25,34 @@ go test -race -covermode=atomic -coverprofile=coverage.out ./...
 scripts/check-coverage.sh coverage.out 80
 """
 
+[tasks.fmt]
+description = "Format Go (gofmt) and covered shell scripts (shfmt); mutates files"
+run = """
+gofmt -w .
+shfmt -w $(git ls-files '*.sh' ':!packaging/debian/integration/guest.sh' ':!scripts/check-deb.sh' ':!scripts/pve-smart-collector.sh')
+"""
+
+[tasks.fmt-check]
+description = "Check Go (gofmt) and covered shell scripts (shfmt) formatting without changing files"
+run = """
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "Files not formatted with gofmt:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+shfmt -d $(git ls-files '*.sh' ':!packaging/debian/integration/guest.sh' ':!scripts/check-deb.sh' ':!scripts/pve-smart-collector.sh')
+"""
+
+[tasks.check]
+description = "Run formatting checks, lint, shell lint and tests (no Docker or network)"
+run = """
+mise run fmt-check
+mise run lint
+mise run lint-shell
+mise run test
+"""
+
 [tasks.lint]
 description = "Run pinned golangci-lint"
 run = "golangci-lint run"
@@ -75,6 +103,7 @@ run = "scripts/check-deb.sh"
 [tasks.verify]
 description = "Run the full local engineering gate"
 run = """
+mise run fmt-check
 mise run coverage
 mise run lint
 mise run lint-shell
