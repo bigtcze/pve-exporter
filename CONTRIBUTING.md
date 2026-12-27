@@ -35,7 +35,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 
 ## Coding Standards
 
-- Format with `gofmt`. Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used). Workflows and shell scripts are checked by `mise run lint-shell` (actionlint and ShellCheck).
+- Format with `mise run fmt` and check with `mise run fmt-check` (gofmt for Go, shfmt for covered shell scripts). Layout settings are in [`.editorconfig`](.editorconfig). Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used). Workflows and shell scripts are checked by `mise run lint-shell` (actionlint and ShellCheck). `mise run check` runs the formatting check, lint, shell lint and tests in one step.
 - Follow [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) guide.
 - Use the Go version in `go.mod`, with [mise](https://mise.jdx.dev/) as the tool runner.
 - Keep package boundaries as described in [AGENTS.md](AGENTS.md); avoid unused abstraction.

@@ -108,3 +108,5 @@ The arm64 and armv7 binaries were already statically linked in v1.14.4. The v1.1
 `.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it attests the three binaries, the three `.deb` files and `checksums.txt`, and verifies each one against the bundle. The `.deb` files are named with the version from the tag, without the `v`. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
 
 The `required` workflow runs the package check, `mise run check-deb`, as its `debian-package` job, and the `required` aggregate fails if that job does not succeed.
+
+[`distribution-audit.yml`](../../.github/workflows/distribution-audit.yml) runs weekly and on demand. It is not a required check. It downloads the latest release, checks each binary against `checksums.txt`, runs `gh attestation verify` with the release workflow as signer, and scans each binary with `govulncheck -mode binary`.
