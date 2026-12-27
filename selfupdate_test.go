@@ -244,6 +244,8 @@ func TestFindAssetURL(t *testing.T) {
 		BrowserDownloadURL string `json:"browser_download_url"`
 	}{
 		{Name: "checksums.txt", BrowserDownloadURL: "https://example/checksums"},
+		// The SMART collector is published as an extra asset; selection is by exact name.
+		{Name: "pve-smart-collector.sh", BrowserDownloadURL: "https://example/collector"},
 		{Name: name, BrowserDownloadURL: "https://example/bin"},
 	}}
 	got, err := findAssetURL(rel)
