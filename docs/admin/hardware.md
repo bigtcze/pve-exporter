@@ -62,7 +62,7 @@ less "$tmp/pve-smart-collector.sh"
 
 To also check build provenance, run `gh attestation verify "$tmp/pve-smart-collector.sh" --repo bigtcze/pve-exporter` with the [GitHub CLI](https://cli.github.com/). See [Verifying Release Artifacts](../development/release.md).
 
-**For v1.17.0 and earlier**, the release does not include the script, and `checksums.txt` does not cover it. Take it from a clone of the release tag instead, so that git's object store holds the content you read:
+**For v1.17.0 and earlier**, the release does not include the script, and `checksums.txt` does not cover it. Take it from a clone of that release's tag instead. The clone yields the script as committed at that tag, which is the source the release was built from:
 
 ```bash
 release=vX.Y.Z
@@ -72,7 +72,7 @@ cp "$tmp/src/scripts/pve-smart-collector.sh" "$tmp/pve-smart-collector.sh"
 less "$tmp/pve-smart-collector.sh"
 ```
 
-Git's tag is not a checksum, so this path does not verify a release artifact. Read the script before you install it.
+This path is not checksum-covered: a git tag is not a checksum, so it does not verify the script against a release artifact. Read the script before you install it.
 
 ### Install
 

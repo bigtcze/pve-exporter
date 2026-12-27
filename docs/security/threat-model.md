@@ -10,7 +10,7 @@ Compatibility: this document describes current behaviour. The two security-relev
 - **Session tickets and CSRF tokens**: short-lived values obtained from the Proxmox API when password authentication is used.
 - **Metrics data**: cluster, node, guest, storage and hardware observability.
 - **Executable integrity**: the installed binary and its update path.
-- **Release artifacts**: binaries, `checksums.txt` and, from the first release after v1.17.0, Debian packages published on GitHub Releases.
+- **Release artifacts**: binaries, `checksums.txt` and, from the first release after v1.17.0, Debian packages and the SMART collector script published on GitHub Releases.
 - **Local SMART data**: `/var/lib/pve-exporter/smart.json`, written by a separate helper.
 
 ## Actors
