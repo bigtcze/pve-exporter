@@ -7,3 +7,8 @@
 - Work via reviewable PRs. Do not directly bypass required checks, suppress lint/race failures, weaken assertions or fabricate validation/release evidence.
 - Fundamental product, security or metrics contracts change only after explicit authorization and meaningful independent review.
 - Avoid scope creep from speculative roadmaps, automatic backlog generation and maintenance-only refactors without concrete value.
+- Contract changes (`.agents/`, metrics, configuration, release assets) need an owner-authorized issue before the PR.
+- Keep `mise.lock` and `go.sum` consistent with the tool and module inputs they pin. Go is not in `mise.lock` (see `docs/development/development.md`).
+- Do not force-push or rewrite pushed history. Squash-and-merge and merge commits keep existing `Signed-off-by` lines.
+- Preserve unrelated user work in the tree and in history: do not discard, overwrite or revert changes you did not make.
+- DCO 1.1: every commit carries a `Signed-off-by` line for the responsible operator's own identity (`git commit -s`). Never add one for another person, and never rewrite pushed history to add one. See `CONTRIBUTING.md`.

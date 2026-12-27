@@ -43,7 +43,7 @@ findings="$(mktemp)"
 trap 'rm -f "$findings"' EXIT
 
 status=0
-promtool check metrics < "$exposition" > "$findings" 2>&1 || status=$?
+promtool check metrics <"$exposition" >"$findings" 2>&1 || status=$?
 if [[ "$status" -ne 0 && "$status" -ne 3 ]]; then
   cat "$findings" >&2
   echo "check-observability-assets: promtool check metrics failed (exit $status) on $exposition" >&2
@@ -64,7 +64,7 @@ while IFS= read -r line; do
     echo "check-observability-assets: unexpected promtool finding: $line" >&2
     unexpected=1
   fi
-done < "$findings"
+done <"$findings"
 if [[ "$unexpected" -ne 0 ]]; then
   exit 1
 fi

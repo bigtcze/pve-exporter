@@ -1,0 +1,148 @@
+name: Distribution audit
+
+# Scheduled, non-required report. It checks the latest published release binaries
+# (checksums, build provenance and known vulnerabilities in their modules) and
+# audits this repository's workflows and actions online for known-vulnerable
+# actions. A failure here does not block merges and is not part of required CI.
+
+on:
+  schedule:
+    # Weekly, away from CI (Mon 04:23), Scorecard (Mon 04:30) and Fuzz (Wed 03:17).
+    - cron: '11 5 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-binaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools via mise
+        uses: ./.github/actions/setup-mise
+
+      - name: Download the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::latest release tag '$tag' is not a stable vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" \
+            --pattern 'checksums.txt' --pattern 'pve-exporter-linux-*' --pattern 'pve-smart-collector.sh' \
+            --pattern 'release-provenance.intoto.jsonl'
+          echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
+
+      - name: Verify checksums
+        working-directory: ${{ steps.release.outputs.dir }}
+        run: |
+          set -euo pipefail
+          # Every release binary must be listed in checksums.txt and downloaded.
+          for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
+            grep -q " $f\$" checksums.txt || { echo "::error::$f missing from checksums.txt" >&2; exit 1; }
+            [[ -e "$f" ]] || { echo "::error::$f is listed in checksums.txt but was not downloaded" >&2; exit 1; }
+          done
+          # Verify the downloaded files against their listed digests. checksums.txt
+          # also lists the Debian packages (from the first release with packages),
+          # which this step does not download, so --ignore-missing skips those lines.
+          # The binaries are required above; the collector is checked below.
+          sha256sum -c --ignore-missing checksums.txt
+          # The SMART collector is an asset from the first release after v1.17.0.
+          # Older releases publish and list neither file, so both checks are skipped.
+          # A collector that was published but is not listed is a broken release,
+          # and so is a collector that is listed but not published.
+          if [[ -e pve-smart-collector.sh ]] && ! grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            echo "::error::pve-smart-collector.sh was published but is not listed in checksums.txt" >&2
+            exit 1
+          fi
+          if grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            if [[ ! -e pve-smart-collector.sh ]]; then
+              echo "::error::pve-smart-collector.sh is listed but not published" >&2
+              exit 1
+            fi
+            # The file exists, so sha256sum above already checked it against the
+            # listed digest; a mismatch has failed the step.
+            echo "collector: listed in checksums.txt, checksum verified"
+          else
+            echo "collector: not listed in checksums.txt (release predates the asset); not checked"
+          fi
+
+      - name: Verify build provenance
+        working-directory: ${{ steps.release.outputs.dir }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The release workflow attests each binary against its signed bundle.
+          files="pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7"
+          if grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            files="$files pve-smart-collector.sh"
+          fi
+          for f in $files; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$RELEASE_TAG" \
+              --predicate-type https://slsa.dev/provenance/v1 \
+              --bundle release-provenance.intoto.jsonl
+          done
+
+      - name: Scan release binaries for known-vulnerable modules
+        working-directory: ${{ steps.release.outputs.dir }}
+        run: |
+          set -euo pipefail
+          # Release binaries are stripped (-s -w), so binary mode reads the module
+          # list from build info and reports at module level. A non-zero exit or
+          # an unreadable report fails the run.
+          for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
+            echo "== $f"
+            mise exec -- govulncheck -mode binary -format json "$PWD/$f" > "$f.json"
+            # Empty output also passes "all objects", so require a config message:
+            # govulncheck emits one for every scan it runs.
+            jq -e -s 'all(type == "object") and any(.[]; has("config"))' "$f.json" >/dev/null || {
+              echo "::error::no usable govulncheck report for $f (missing config message)" >&2
+              exit 1
+            }
+            findings="$(jq -c 'select(has("finding"))' "$f.json" | wc -l)"
+            echo "findings: $findings"
+            if [[ "$findings" -ne 0 ]]; then
+              jq -r 'select(has("finding")) | .finding.osv' "$f.json" | sort -u >&2
+              exit 1
+            fi
+          done
+
+  actions-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools via mise
+        uses: ./.github/actions/setup-mise
+
+      - name: Audit workflows and actions online (known-vulnerable actions)
+        env:
+          # Lets zizmor query advisories for the actions this repository uses.
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- zizmor --min-severity high .github

@@ -20,7 +20,7 @@ if ! [[ "$threshold" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
   exit 2
 fi
 
-go tool cover -func="$profile" > "$summary"
+go tool cover -func="$profile" >"$summary"
 cat "$summary"
 
 total_line="$(grep -E '^total:' "$summary" || true)"

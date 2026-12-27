@@ -4,17 +4,18 @@ How releases are published is described in [GOVERNANCE.md](../../GOVERNANCE.md#r
 
 ## What a release contains
 
-Releases from v1.17.0 publish five assets:
+Release v1.17.0 publishes five assets. From the first release after it, the table also lists the SMART collector script:
 
 | Asset | Contents |
 |-------|----------|
 | `pve-exporter-linux-amd64` | Binary for `x86_64` |
 | `pve-exporter-linux-arm64` | Binary for `aarch64` |
 | `pve-exporter-linux-armv7` | Binary for `armv7l` |
-| `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files |
+| `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files; from the first release after v1.17.0, also of the SMART collector script |
 | `release-provenance.intoto.jsonl` | Sigstore bundle with the build provenance, for verification without fetching it from GitHub |
+| `pve-smart-collector.sh` | SMART collector script, from the first release after v1.17.0; also listed in `checksums.txt` and covered by the same provenance |
 
-From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total) and covered by the same provenance. v1.17.0 and earlier have no `.deb` files. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
+From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` alongside the binaries and covered by the same provenance. v1.17.0 and earlier have no `.deb` files. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
 
 v1.15.0 and v1.16.0 publish the first four. v1.14.4 publishes the same four but has no provenance attestation. Release tags are annotated and not GPG-signed.
 
@@ -93,7 +94,7 @@ diff "$HOME/pve-exporter-rebuild/checksums.txt" /path/to/downloaded/checksums.tx
 
 `diff` prints nothing and exits 0 when the checksums match. On 2026-12-26, this block was run on linux/amd64 with a temporary directory in place of `$HOME`. The rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) matched their published `checksums.txt`. v1.14.4 was not rebuilt.
 
-For releases with packages, the `diff` above compares all six entries in `checksums.txt`: the three binaries and the three `.deb` files.
+For releases with packages, the `diff` above compares all seven entries in `checksums.txt`: the three binaries, the three `.deb` files and, from the first release after v1.17.0, the SMART collector script. v1.17.0 and earlier have no collector entry.
 
 `mise run repro` is a different check. It builds HEAD of your checkout twice with [`scripts/check-reproducible.sh`](../../scripts/check-reproducible.sh) and fails unless both builds are byte-identical. It uses only committed content, not uncommitted changes, and the version string `v0.0.0-repro`, so its checksums do not match a published release. Use the block above to compare with a published release.
 
@@ -105,6 +106,8 @@ The arm64 and armv7 binaries were already statically linked in v1.14.4. The v1.1
 
 ## What release.yml checks
 
-`.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it attests the three binaries, the three `.deb` files and `checksums.txt`, and verifies each one against the bundle. The `.deb` files are named with the version from the tag, without the `v`. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
+`.github/workflows/release.yml` publishes only when the tag is a stable annotated `vX.Y.Z` on the commit being released, the tag message has real release notes, and `required` CI succeeded on that commit on `main`. Before publishing, it attests the three binaries and `checksums.txt`, and from the first release after v1.17.0 also the three `.deb` files and the SMART collector script, and verifies each one against the bundle. The `.deb` files are named with the version from the tag, without the `v`. The gates are described in [GOVERNANCE.md](../../GOVERNANCE.md#releases).
 
 The `required` workflow runs the package check, `mise run check-deb`, as its `debian-package` job, and the `required` aggregate fails if that job does not succeed.
+
+[`distribution-audit.yml`](../../.github/workflows/distribution-audit.yml) runs weekly and on demand. It is not a required check. It downloads the latest release and checks each binary against `checksums.txt`. When the release lists the SMART collector script there, it checks that too. It runs `gh attestation verify` with the release workflow as signer on each of those files, and scans each binary with `govulncheck -mode binary`; the script is not scanned.

@@ -35,7 +35,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 
 ## Coding Standards
 
-- Format with `gofmt`. Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used). Workflows and shell scripts are checked by `mise run lint-shell` (actionlint and ShellCheck).
+- Format with `mise run fmt` and check with `mise run fmt-check` (gofmt for Go, shfmt for covered shell scripts). Layout settings are in [`.editorconfig`](.editorconfig). Lint with the pinned `golangci-lint` (no `.golangci` file is present; the default linter set is used). Workflows and shell scripts are checked by `mise run lint-shell` (actionlint and ShellCheck). `mise run check` runs the formatting check, lint, shell lint and tests in one step.
 - Follow [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) guide.
 - Use the Go version in `go.mod`, with [mise](https://mise.jdx.dev/) as the tool runner.
 - Keep package boundaries as described in [AGENTS.md](AGENTS.md); avoid unused abstraction.
@@ -63,7 +63,7 @@ Each individual task, and the order `mise run verify` runs them in, is listed in
 
 ## Developer Certificate of Origin
 
-A Developer Certificate of Origin (DCO) sign-off is **not currently required**. Whether to require one is an open decision for the maintainer. Do not rely on a sign-off being accepted or ignored; check this file for updates before submitting.
+Every commit must carry a `Signed-off-by` line certifying the [Developer Certificate of Origin 1.1](https://developercertificate.org/). Create it with `git commit -s`, which uses your own Git identity. Do not add a sign-off for another person.
 
 ## Licensing of Contributions
 

@@ -1,6 +1,9 @@
 # Read the exact Go version from the existing go.mod (do not duplicate it).
 [settings]
+# Go comes from go.mod and is not locked: its archive is verified against upstream
+# sha256 (see docs/development/development.md), so a go.mod-only bump needs no lock update.
 idiomatic_version_file_enable_tools = ["go"]
+lockfile_idiomatic_version_files = false
 
 [tools]
 golangci-lint = "2.16.0"
@@ -11,6 +14,9 @@ shellcheck = "0.12.0"
 "aqua:prometheus/prometheus" = "3.17.0"
 "aqua:goreleaser/nfpm" = "2.49.2"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:mvdan/sh" = "3.15.0"
+"aqua:jqlang/jq" = "1.8.2"
 
 [tasks.test]
 description = "Run Go regressions and race detector"
@@ -21,6 +27,34 @@ description = "Run race tests with coverage and enforce the 80% statement gate"
 run = """
 go test -race -covermode=atomic -coverprofile=coverage.out ./...
 scripts/check-coverage.sh coverage.out 80
+"""
+
+[tasks.fmt]
+description = "Format Go (gofmt) and covered shell scripts (shfmt); mutates files"
+run = """
+gofmt -w .
+shfmt -w $(git ls-files '*.sh' ':!packaging/debian/integration/guest.sh' ':!scripts/check-deb.sh' ':!scripts/pve-smart-collector.sh')
+"""
+
+[tasks.fmt-check]
+description = "Check Go (gofmt) and covered shell scripts (shfmt) formatting without changing files"
+run = """
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "Files not formatted with gofmt:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+shfmt -d $(git ls-files '*.sh' ':!packaging/debian/integration/guest.sh' ':!scripts/check-deb.sh' ':!scripts/pve-smart-collector.sh')
+"""
+
+[tasks.check]
+description = "Run formatting checks, lint, shell lint and tests (no Docker; first run downloads Go modules and tools)"
+run = """
+mise run fmt-check
+mise run lint
+mise run lint-shell
+mise run test
 """
 
 [tasks.lint]
@@ -54,11 +88,12 @@ description = "Build the exporter"
 run = "go build -v ."
 
 [tasks.security]
-description = "Run gosec, govulncheck and gitleaks"
+description = "Run gosec, govulncheck, gitleaks and zizmor (workflow security, offline, high severity)"
 run = """
 gosec ./...
-govulncheck ./...
+scripts/govulncheck.sh
 gitleaks git --redact .
+zizmor --offline --min-severity high .github
 """
 
 [tasks.repro]
@@ -72,6 +107,7 @@ run = "scripts/check-deb.sh"
 [tasks.verify]
 description = "Run the full local engineering gate"
 run = """
+mise run fmt-check
 mise run coverage
 mise run lint
 mise run lint-shell

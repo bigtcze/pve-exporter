@@ -11,4 +11,6 @@ A change is complete only when applicable conditions hold:
 7. The approved PR is merged through normal checks. A standalone commit, PR draft or unsupported success claim is not completion.
 8. Release work additionally satisfies `RELEASE_QUALITY.md`: actual published artifacts, checksums, validated release notes and upgrade/install evidence.
 
+The issue is the unit of work. Acceptance criteria belong in the issue, and the pull request links it. Evidence is what was actually run, with results, in the PR description (see `.github/pull_request_template.md`).
+
 Routine dependency updates still require compatibility review and passing gates. These rules define quality and acceptance, not a release schedule or an authorization mechanism for new work.

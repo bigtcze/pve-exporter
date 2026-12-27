@@ -2,11 +2,13 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
   ],
   "dependencyDashboard": {
     "enabled": true
   },
+  "osvVulnerabilityAlerts": true,
   "automerge": false,
   "branchConcurrentLimit": 5,
   "prConcurrentLimit": 5,

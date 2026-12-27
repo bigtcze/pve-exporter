@@ -18,6 +18,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -26,19 +27,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go and tools via mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: ./.github/actions/setup-mise
 
       - name: Download dependencies
         run: mise exec -- go mod download
 
-      - name: Check gofmt
-        run: |
-          unformatted="$(mise exec -- gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            echo "Files not formatted with gofmt:" >&2
-            echo "$unformatted" >&2
-            exit 1
-          fi
+      - name: Check formatting
+        run: mise run fmt-check
 
       - name: Run tests with race detector and coverage
         run: mise exec -- go test -race -covermode=atomic -coverprofile=coverage.out ./...
@@ -70,6 +65,7 @@ jobs:
 
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -79,19 +75,30 @@ jobs:
           persist-credentials: false
 
       - name: Set up tools via mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: ./.github/actions/setup-mise
 
       - name: Run gosec
         run: mise exec -- gosec ./...
 
+      - name: Run govulncheck for new called vulnerabilities (pull request)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: mise exec -- scripts/govulncheck.sh --new-since "$BASE_SHA"
+
       - name: Run govulncheck
-        run: mise exec -- govulncheck ./...
+        if: github.event_name != 'pull_request'
+        run: mise exec -- scripts/govulncheck.sh
 
       - name: Run gitleaks
         run: mise exec -- gitleaks git --redact .
 
+      - name: Run zizmor (workflow security, offline, high severity)
+        run: mise exec -- zizmor --offline --min-severity high .github
+
   reproducible-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -100,7 +107,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go and tools via mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: ./.github/actions/setup-mise
 
       - name: Check reproducible release build
         run: mise exec -- scripts/check-reproducible.sh | tee checksums.txt
@@ -114,6 +121,7 @@ jobs:
 
   debian-package:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -122,7 +130,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go and tools via mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: ./.github/actions/setup-mise
 
       - name: Check Debian package install, upgrade and removal
         run: mise run check-deb
@@ -133,6 +141,7 @@ jobs:
     needs: [test, security, reproducible-build, debian-package]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     env:
       TEST_RESULT: ${{ needs.test.result }}

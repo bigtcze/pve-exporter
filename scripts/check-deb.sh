@@ -39,7 +39,13 @@ check_release() {
   local dir="$1" tag="$2"
   local count
   count=$(wc -l < "$dir/checksums.txt")
-  [ "$count" -eq 6 ] || fail "$tag checksums.txt lists $count files, want 6"
+  # Both synthetic releases are built by build-release.sh, so each lists
+  # three binaries, three packages and the collector.
+  [ "$count" -eq 7 ] || fail "$tag checksums.txt lists $count files, want 7"
+  # The collector is published as an asset and must match the committed script.
+  cmp -s "$dir/pve-smart-collector.sh" scripts/pve-smart-collector.sh \
+    || fail "$tag pve-smart-collector.sh differs from scripts/pve-smart-collector.sh"
+  [ "$(stat -c %a "$dir/pve-smart-collector.sh")" = 755 ] || fail "$tag pve-smart-collector.sh is not mode 0755"
   (cd "$dir" && sha256sum --check --strict checksums.txt >/dev/null) || fail "$tag checksums.txt does not verify"
 
   local v="${tag#v}" arch deb debarch goarch
@@ -68,7 +74,7 @@ check_release() {
     cmp -s "$extract/usr/bin/pve-exporter" "$dir/pve-exporter-linux-$goarch" \
       || fail "$tag $debarch: packaged binary differs from pve-exporter-linux-$goarch"
   done
-  echo "check-deb: ok: $tag artifacts (checksums, control fields, files, modes, binaries)"
+  echo "check-deb: ok: $tag artifacts (checksums, collector asset, control fields, files, modes, binaries)"
 }
 check_release "$work/old" "$old_tag"
 check_release "$work/new" "$new_tag"

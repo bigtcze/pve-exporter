@@ -46,7 +46,7 @@ fi
 
 # for-each-ref terminates each formatted record with one newline; drop only that
 # byte so the body is exactly the tag message body.
-git for-each-ref --format='%(contents:body)' "$ref" | head -c -1 > "$outfile"
+git for-each-ref --format='%(contents:body)' "$ref" | head -c -1 >"$outfile"
 
 # Trim surrounding whitespace from the body for the checks below (no eval).
 body="$(cat "$outfile")"

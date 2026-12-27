@@ -1,19 +1,24 @@
 # Testing
 
-`mise run verify` runs these tasks in order: `coverage`, `lint`, `lint-shell`, `check-assets`, `security`, `build`, `repro` and `check-deb`. Each can also run alone. The commands below use the pinned tools from [`mise.toml`](../../mise.toml); install them with `mise install` first ([development.md](development.md)).
+`mise run verify` runs these tasks in order: `fmt-check`, `coverage`, `lint`, `lint-shell`, `check-assets`, `security`, `build`, `repro` and `check-deb`. Each can also run alone. The commands below use the pinned tools from [`mise.toml`](../../mise.toml); install them with `mise install` first ([development.md](development.md)).
 
 | Task | Purpose |
 |------|---------|
+| `mise run fmt` | formats Go (`gofmt -w`) and covered shell scripts (`shfmt -w`); changes files |
+| `mise run fmt-check` | the same formatting check without changing files; the `required` workflow runs it |
+| `mise run check` | fast local gate that needs no Docker: `fmt-check`, `lint`, `lint-shell` and `test`. A first run downloads Go modules and pinned tools, so it needs network access until the caches are warm |
 | `mise run test` | `go test -race ./...` |
 | `mise run coverage` | race tests with a coverage profile, then the 80% statement gate |
 | `mise run lint` | pinned `golangci-lint run` |
 | `mise run lint-shell` | `actionlint` (workflows, with ShellCheck on `run:` blocks) and `shellcheck` on tracked `*.sh` files |
 | `mise run check-assets` | `promtool` check of `examples/prometheus.yml` and the exposition, plus the Grafana dashboard PromQL and metric-name test |
-| `mise run security` | `gosec ./...`, `govulncheck ./...`, `gitleaks git --redact .` |
+| `mise run security` | `gosec ./...`, `govulncheck` (full scan, via `scripts/govulncheck.sh`), `gitleaks git --redact .`, and `zizmor --offline --min-severity high .github` |
 | `mise run build` | `go build -v .` |
 | `mise run repro` | builds the release assets twice and compares them; see [release.md](release.md) |
 | `mise run check-deb` | builds two package versions and tests install, upgrade, rollback, removal and purge in a disposable Debian container; needs Docker, see [Package check](#package-check) |
 | `mise run fuzz` | fuzzes every `Fuzz*` target; not part of `verify`, see below |
+
+`fmt-check` skips three shell scripts whose layout is deliberate: `packaging/debian/integration/guest.sh`, `scripts/check-deb.sh` and `scripts/pve-smart-collector.sh`. Every other tracked `*.sh` file is checked by shfmt and ShellCheck. On pull requests the `security` job runs govulncheck with `--new-since` against the base commit, so it fails only on called vulnerabilities that the change introduces; pushes to `main`, the schedule and `mise run security` run the full scan.
 
 Testing rules, including the regression-test requirement, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#testing-policy).
 
