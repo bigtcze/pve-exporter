@@ -4,7 +4,7 @@ How releases are published is described in [GOVERNANCE.md](../../GOVERNANCE.md#r
 
 ## What a release contains
 
-Releases from v1.17.0 publish five assets:
+Release v1.17.0 publishes five assets. From the first release after it, the table also lists the SMART collector script:
 
 | Asset | Contents |
 |-------|----------|
