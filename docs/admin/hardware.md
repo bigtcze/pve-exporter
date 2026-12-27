@@ -46,24 +46,37 @@ Do not run the exporter as root, and do not give it sudo rules, capabilities or 
 
 ### Get the Script
 
-The release assets do not include the script. Use one of these sources:
+The script runs as root, so get it from a source whose content you can verify. Replace `vX.Y.Z` with the release you run, as shown by `pve-exporter -version`.
 
-- From a checkout of this repository, in `scripts/`.
-- From the release tag, into a temporary directory:
+**From the first release after v1.17.0**, which publishes the script as an asset, download the script and `checksums.txt` from that release and check the SHA-256 before you install it:
 
 ```bash
 release=vX.Y.Z
 tmp=$(mktemp -d)
-curl -fsSL -o "$tmp/pve-smart-collector.sh" \
-  "https://raw.githubusercontent.com/bigtcze/pve-exporter/$release/scripts/pve-smart-collector.sh"
+base="https://github.com/bigtcze/pve-exporter/releases/download/$release"
+curl -fsSL -o "$tmp/pve-smart-collector.sh" "$base/pve-smart-collector.sh"
+curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt"
+(cd "$tmp" && grep '  pve-smart-collector.sh$' checksums.txt | sha256sum --check --strict -)
 less "$tmp/pve-smart-collector.sh"
 ```
 
-Replace `vX.Y.Z` with the release you run, as shown by `pve-exporter -version`. Read the script before you install it. It runs as root, and `checksums.txt` does not cover it.
+To also check build provenance, run `gh attestation verify "$tmp/pve-smart-collector.sh" --repo bigtcze/pve-exporter` with the [GitHub CLI](https://cli.github.com/). See [Verifying Release Artifacts](../development/release.md).
+
+**For v1.17.0 and earlier**, the release does not include the script, and `checksums.txt` does not cover it. Take it from a clone of the release tag instead, so that git's object store holds the content you read:
+
+```bash
+release=vX.Y.Z
+tmp=$(mktemp -d)
+git clone --quiet --depth 1 --branch "$release" https://github.com/bigtcze/pve-exporter.git "$tmp/src"
+cp "$tmp/src/scripts/pve-smart-collector.sh" "$tmp/pve-smart-collector.sh"
+less "$tmp/pve-smart-collector.sh"
+```
+
+Git's tag is not a checksum, so this path does not verify a release artifact. Read the script before you install it.
 
 ### Install
 
-Install the packages and the script, then create the cron job. Run this block from the directory that holds the script: `cd scripts` in a checkout, or `cd "$tmp"` after the download above.
+Install the packages and the script, then create the cron job. Run this block from `$tmp`, the directory that holds the script after either download above.
 
 ```bash
 sudo apt-get install smartmontools python3 util-linux

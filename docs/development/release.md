@@ -11,10 +11,11 @@ Releases from v1.17.0 publish five assets:
 | `pve-exporter-linux-amd64` | Binary for `x86_64` |
 | `pve-exporter-linux-arm64` | Binary for `aarch64` |
 | `pve-exporter-linux-armv7` | Binary for `armv7l` |
-| `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files |
+| `checksums.txt` | SHA-256 sums of the three binaries; from the first release with packages, also of the three `.deb` files; from the first release after v1.17.0, also of the SMART collector script |
 | `release-provenance.intoto.jsonl` | Sigstore bundle with the build provenance, for verification without fetching it from GitHub |
+| `pve-smart-collector.sh` | SMART collector script, from the first release after v1.17.0; also listed in `checksums.txt` and covered by the same provenance |
 
-From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total) and covered by the same provenance. v1.17.0 and earlier have no `.deb` files. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
+From the first release after v1.17.0, the release also publishes three Debian packages, `pve-exporter_<X.Y.Z>_amd64.deb`, `pve-exporter_<X.Y.Z>_arm64.deb` and `pve-exporter_<X.Y.Z>_armhf.deb`. They are built from the same three binaries, listed in `checksums.txt` (six entries in total; the SMART collector script adds a seventh from the first release after v1.17.0) and covered by the same provenance. v1.17.0 and earlier have no `.deb` files. Installing the package is described in [install.md](../admin/install.md#install-the-debian-package).
 
 v1.15.0 and v1.16.0 publish the first four. v1.14.4 publishes the same four but has no provenance attestation. Release tags are annotated and not GPG-signed.
 
@@ -93,7 +94,7 @@ diff "$HOME/pve-exporter-rebuild/checksums.txt" /path/to/downloaded/checksums.tx
 
 `diff` prints nothing and exits 0 when the checksums match. On 2026-12-26, this block was run on linux/amd64 with a temporary directory in place of `$HOME`. The rebuilds of v1.15.0 (Go 1.27.4), v1.16.0 and v1.17.0 (Go 1.27.5) matched their published `checksums.txt`. v1.14.4 was not rebuilt.
 
-For releases with packages, the `diff` above compares all six entries in `checksums.txt`: the three binaries and the three `.deb` files.
+For releases with packages, the `diff` above compares all seven entries in `checksums.txt`: the three binaries, the three `.deb` files and, from the first release after v1.17.0, the SMART collector script. v1.17.0 and earlier have no collector entry.
 
 `mise run repro` is a different check. It builds HEAD of your checkout twice with [`scripts/check-reproducible.sh`](../../scripts/check-reproducible.sh) and fails unless both builds are byte-identical. It uses only committed content, not uncommitted changes, and the version string `v0.0.0-repro`, so its checksums do not match a published release. Use the block above to compare with a published release.
 
