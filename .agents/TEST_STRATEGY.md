@@ -22,5 +22,35 @@ The complete fixture-backed scrape is the golden contract (`collector/scrape_con
 ## Hardware and update logic
 Use fixture-backed or temporary simulated local files, SMART JSON and sensor command output. Verify malformed/stale/permission cases. For self-update test asset selection, checksums, failure cleanup and architecture limitations without actually replacing a real executable or restarting systemd.
 
-## Evidence
-Explain what tests really exercised, not what they were assumed to prove. Diagnose and fix flakes and races; don't weaken assertions. Any untested hardware/live PVE case should be called out rather than silently marked verified.
+## Risk-scaled depth
+Test depth follows the risk, complexity and impact of the change. Credentials, TLS, path escaping, self-update, release and metric names carry the deepest coverage. Test public behaviour, contracts, regressions and security invariants at the smallest scope that proves them. Inspect and reuse or extend existing tests first. Do not add tests that duplicate other tests, assert fixture contents, assert incidental detail, or exist only to meet a count. Do not add abstractions or custom test frameworks to support a test.
+
+## Bug fixes and evidence
+A bug fix needs a regression test that fails before the fix. An existing test may serve if it fails before the fix. Negative and security cases are required for auth, path, size, timeout, checksum and permission behaviour. The full suite must pass before merge: `mise run check` in the required CI, and `mise run verify` as the local full gate.
+
+Tests use only local fixtures, `httptest` servers and temporary files. They need no paid external service and no production credentials. Explain what tests actually exercised, not what they were assumed to prove. Diagnose and fix flakes and races; do not weaken assertions. Call out any untested hardware or live PVE case rather than marking it verified.
+
+Removing or consolidating a redundant, obsolete, brittle or low-value test within an authorized task does not need owner approval, if meaningful coverage and required gates are preserved. The pull request must explain the removal.
+
+## Skips and inherited gaps
+A skipped test is not a passing test. The Go tests call `t.Skip` in three places:
+- `collector/local_sources_test.go`: the unreadable-file case is skipped when the process runs as root, because root bypasses file permissions. A root run does not exercise that case.
+- `selfupdate_test.go`: symlink cases are skipped when symlinks cannot be created.
+- `collector/scrape_contract_test.go`: the golden comparison is skipped when `PVE_UPDATE_GOLDEN=1` rewrites the file, so that run compares nothing.
+
+Any new skip needs a stated reason and must not hide a case that should run in CI.
+
+Known gaps that tests do not cover:
+- No live Proxmox VE host or version is tested. Compatibility with a particular PVE release is unverified unless a release note says so.
+- No physical hardware is tested for ZFS, SMART, sensors or disk I/O beyond fixtures and temporary files.
+- Self-update is not tested by replacing a real executable or restarting systemd.
+- The ARMv7 self-update asset-name mismatch is a documented limitation (`docs/ROADMAP.md`), not a test result.
+
+## Baseline commands
+Run these from the repository root after `mise install`:
+- `mise run fmt-check`: formatting without changing files (gofmt, shfmt).
+- `mise run check`: fmt-check, lint, lint-shell and test. No Docker.
+- `mise run security`: gosec, govulncheck (through `scripts/govulncheck.sh`), gitleaks and zizmor (offline, high severity).
+- `mise run verify`: the full gate, including coverage (80% statement floor enforced by `scripts/check-coverage.sh`), `check-assets`, build, `repro` and `check-deb` (Docker).
+
+The 80% statement floor is the only coverage gate. This document sets no other coverage quota.

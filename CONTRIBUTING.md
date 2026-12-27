@@ -63,7 +63,7 @@ Each individual task, and the order `mise run verify` runs them in, is listed in
 
 ## Developer Certificate of Origin
 
-A Developer Certificate of Origin (DCO) sign-off is **not currently required**. Whether to require one is an open decision for the maintainer. Do not rely on a sign-off being accepted or ignored; check this file for updates before submitting.
+Every commit must carry a `Signed-off-by` line certifying the [Developer Certificate of Origin 1.1](https://developercertificate.org/). Create it with `git commit -s`, which uses your own Git identity. Do not add a sign-off for another person.
 
 ## Licensing of Contributions
 

@@ -14,9 +14,15 @@ pve-exporter is an existing Go Prometheus exporter for Proxmox VE and local Linu
 
 ## Working in this repository
 
-`go.mod` defines the Go version and module requirements. `mise.toml` reads Go from `go.mod` and pins golangci-lint. Run `mise install` and `mise run verify` (or individual test/lint/build tasks). Preserve the existing PR tests, Go race detector, release CI and Renovate.
+`go.mod` defines the Go version and module requirements. `mise.toml` reads Go from `go.mod` and pins golangci-lint. Run `mise install` first. Then:
 
-Release mechanics: publication is pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI is green. `.github/workflows/release.yml` validates the tag and notes (`scripts/release-notes.sh`), checks that CI, then builds, attests and publishes the GitHub Release.
+- `mise run fmt` formats Go and shell scripts; `mise run fmt-check` checks without changing files.
+- `mise run check` is the fast local gate (fmt-check, lint, lint-shell, test). It needs no Docker.
+- `mise run verify` is the full gate. `check-deb` inside it needs Docker. Task order is in `docs/development/testing.md`.
+
+Preserve the existing PR tests, Go race detector, release CI and Renovate.
+
+Release mechanics: publication is pushing an annotated stable `vX.Y.Z` tag on a `main` commit whose `required` CI is green. `.github/workflows/release.yml` validates the tag and notes (`scripts/release-notes.sh`), checks that CI, then builds, attests and publishes the GitHub Release. The maintainer creates the tag from a notes file (a subject line, a blank line, then a non-placeholder body): `git tag -a vX.Y.Z -F notes.txt`, then `git push origin vX.Y.Z`. Do not run these commands as part of ordinary work.
 
 Verify collector changes using deterministic simulated Proxmox API responses and local test fixtures, without a real PVE host, credentials or privileged hardware. Review all changes through PRs; don't suppress meaningful tests, weaken protected checks or claim unobserved success. The metric inventory in `docs/reference/metrics.md` and the guides in `docs/admin/` document actual user-facing metrics and installation.
 
