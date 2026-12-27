@@ -23,6 +23,8 @@ case "$PWD" in
   */govulncheck-base.*/base) which=base ;;
   *) which=head ;;
 esac
+# Record the toolchain each side was scanned with, so the test can check it.
+printf '%s' "${GOTOOLCHAIN:-unset}" > "$GOVULN_FIXTURES/$which.toolchain"
 cat "$GOVULN_FIXTURES/$which.json"
 `
 
@@ -47,6 +49,103 @@ func writeLines(t *testing.T, path string, lines ...string) {
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestGovulncheckScansEachSideWithItsOwnToolchain covers a Go upgrade PR. The
+// base go.mod asks for an older Go than the head, and the installed Go is the
+// head's. Each side must be scanned with the toolchain its own go.mod declares,
+// or a stdlib finding that exists only in the newer Go would count as inherited.
+func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not on PATH")
+	}
+	script, err := filepath.Abs("scripts/govulncheck.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name      string
+		baseGoMod string
+		headGoMod string
+		wantBase  string // GOTOOLCHAIN for the base scan
+		wantHead  string // GOTOOLCHAIN for the head scan
+	}{
+		{
+			name:      "upgrade: base go 1.27.4, head go 1.27.5",
+			baseGoMod: "module example.com/repo\n\ngo 1.27.4\n",
+			headGoMod: "module example.com/repo\n\ngo 1.27.5\n",
+			wantBase:  "go1.27.4",
+			wantHead:  "go1.27.5",
+		},
+		{
+			name:      "toolchain line wins over go line",
+			baseGoMod: "module example.com/repo\n\ngo 1.27.4\n\ntoolchain go1.27.5\n",
+			headGoMod: "module example.com/repo\n\ngo 1.27.5\n",
+			wantBase:  "go1.27.5",
+			wantHead:  "go1.27.5",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := t.TempDir()
+			gitInRepo(t, repo, "init", "-q")
+			gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
+			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte(tc.baseGoMod), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitInRepo(t, repo, "add", "go.mod")
+			gitInRepo(t, repo, "commit", "-q", "-m", "base")
+			baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
+			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte(tc.headGoMod), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitInRepo(t, repo, "commit", "-q", "-am", "head")
+
+			fixtures := t.TempDir()
+			writeLines(t, filepath.Join(fixtures, "base.json"), configLine)
+			writeLines(t, filepath.Join(fixtures, "head.json"), configLine)
+
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(govulnStub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Use the test-process GOTOOLCHAIN override ("auto" stands in for the
+			// installed-Go case the bug depends on).
+			cmd := exec.Command("bash", script, "--new-since", baseSHA)
+			cmd.Dir = repo
+			cmd.Env = append(os.Environ(),
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"GOVULN_FIXTURES="+fixtures,
+				"GOTOOLCHAIN=auto",
+			)
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout = &stdout
+			cmd.Stderr = &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("script failed: %v\nstderr: %s", err, stderr.String())
+			}
+
+			gotBase := readFile(t, filepath.Join(fixtures, "base.toolchain"))
+			gotHead := readFile(t, filepath.Join(fixtures, "head.toolchain"))
+			if gotBase != tc.wantBase {
+				t.Errorf("base scanned with GOTOOLCHAIN=%q, want %q", gotBase, tc.wantBase)
+			}
+			if gotHead != tc.wantHead {
+				t.Errorf("head scanned with GOTOOLCHAIN=%q, want %q", gotHead, tc.wantHead)
+			}
+		})
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestGovulncheckNewSinceScript(t *testing.T) {
