@@ -75,7 +75,7 @@ debs=("pve-exporter_${deb_version}_amd64.deb" "pve-exporter_${deb_version}_arm64
 
 (
   cd "$outdir"
-  sha256sum "${binaries[@]}" "${debs[@]}" > checksums.txt
+  sha256sum "${binaries[@]}" "${debs[@]}" >checksums.txt
 )
 
 echo "Release assets written to $outdir:"

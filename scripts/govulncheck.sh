@@ -18,14 +18,16 @@
 # read from the JSON stream, not from the exit status.
 set -euo pipefail
 
-fail() { echo "govulncheck: $*" >&2; exit 1; }
+fail() {
+  echo "govulncheck: $*" >&2; exit 1
+}
 
 # findings_of DIR: prints sorted "OSV symbol" lines for symbol-level findings in
 # the module at DIR. Exits non-zero when the scan or the JSON is unusable.
 findings_of() {
   local dir="$1" out status=0
   out="$(mktemp "${TMPDIR:-/tmp}/govulncheck-out.XXXXXX")"
-  (cd "$dir" && govulncheck -format json ./...) > "$out" 2> "$out.err" || status=$?
+  (cd "$dir" && govulncheck -format json ./...) >"$out" 2>"$out.err" || status=$?
   if [[ "$status" -ne 0 ]]; then
     cat "$out.err" >&2
     rm -f "$out" "$out.err"
@@ -39,7 +41,7 @@ findings_of() {
   if ! jq -r 'select(has("finding")) | .finding
       | select(any(.trace[]?; .function? != null))
       | "\(.osv) \(.trace[0].package // .trace[0].module)#\(.trace[0].function)"' \
-      "$out" | sort -u; then
+    "$out" | sort -u; then
     rm -f "$out" "$out.err"
     fail "could not read findings from govulncheck output in $dir"
   fi
@@ -69,9 +71,9 @@ trap cleanup EXIT
 
 head_file="$work/head.txt"
 base_file="$work/base.txt"
-findings_of "$repo_root" > "$head_file"
+findings_of "$repo_root" >"$head_file"
 git -C "$repo_root" worktree add --detach --quiet "$work/base" "$base_sha"
-findings_of "$work/base" > "$base_file"
+findings_of "$work/base" >"$base_file"
 
 new="$(comm -23 "$head_file" "$base_file")"
 inherited="$(comm -12 "$head_file" "$base_file" | wc -l)"
