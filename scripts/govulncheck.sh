@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Usage: scripts/govulncheck.sh                 full scan (fails on any finding)
+# Usage: scripts/govulncheck.sh                 full scan (exit status from govulncheck)
 #        scripts/govulncheck.sh --new-since BASE_REF
 #
-# Full mode runs `govulncheck ./...` with its normal text output and exit status.
-# Used by mise run security, the push-to-main and scheduled CI runs, and release
-# gating.
+# Full mode runs `govulncheck ./...` with its normal text output and exit status,
+# so it fails when govulncheck reports a vulnerability. It does not filter
+# findings. Used by mise run security, the push-to-main and scheduled CI runs,
+# and release gating.
 #
 # --new-since BASE_REF is for pull requests. It reports only symbol-level
 # (called) findings that exist on the checked-out HEAD but not on BASE_REF, so an

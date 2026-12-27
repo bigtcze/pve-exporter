@@ -38,7 +38,7 @@ A skipped test is not a passing test. The Go tests call `t.Skip` in three places
 - `selfupdate_test.go`: symlink cases are skipped when symlinks cannot be created.
 - `collector/scrape_contract_test.go`: the golden comparison is skipped when `PVE_UPDATE_GOLDEN=1` rewrites the file, so that run compares nothing.
 
-Any new skip needs a stated reason and must not hide a case that should run in CI.
+Any new skip needs a stated reason and must not hide a case that should run in CI. A missing tool (such as `jq`) is a test failure, not a skip: the test must fail with a message that names the tool.
 
 Known gaps that tests do not cover:
 - No live Proxmox VE host or version is tested. Compatibility with a particular PVE release is unverified unless a release note says so.

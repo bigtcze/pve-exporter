@@ -51,19 +51,75 @@ func writeLines(t *testing.T, path string, lines ...string) {
 	}
 }
 
+// scanCase describes one --new-since run: the go.mod of each side, the scanner
+// output per side, and optional extra environment.
+type scanCase struct {
+	baseGoMod string // go.mod committed as the base
+	headGoMod string // go.mod committed as the head; empty keeps the base one
+	base      []string
+	head      []string
+	headError bool     // the stub fails for every scan
+	env       []string // extra KEY=VALUE pairs
+}
+
+// runNewSince builds a repo with a base commit and a head commit, puts a
+// fixture-driven govulncheck stub on PATH, and runs scripts/govulncheck.sh
+// --new-since on it. It returns the script's stdout, stderr and exit error.
+func runNewSince(t *testing.T, sc scanCase) (stdout, stderr string, fixtures string, err error) {
+	t.Helper()
+	script, err := filepath.Abs("scripts/govulncheck.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	gitInRepo(t, repo, "init", "-q")
+	gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
+	goMod := filepath.Join(repo, "go.mod")
+	if err := os.WriteFile(goMod, []byte(sc.baseGoMod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitInRepo(t, repo, "add", "go.mod")
+	gitInRepo(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
+	if sc.headGoMod != "" {
+		if err := os.WriteFile(goMod, []byte(sc.headGoMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gitInRepo(t, repo, "commit", "-q", "-am", "head")
+	} else {
+		gitInRepo(t, repo, "commit", "-q", "--allow-empty", "-m", "head")
+	}
+
+	fixtures = t.TempDir()
+	writeLines(t, filepath.Join(fixtures, "base.json"), sc.base...)
+	writeLines(t, filepath.Join(fixtures, "head.json"), sc.head...)
+	if sc.headError {
+		writeLines(t, filepath.Join(fixtures, "error"))
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(govulnStub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("bash", script, "--new-since", baseSHA)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(),
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GOVULN_FIXTURES="+fixtures,
+	)
+	cmd.Env = append(cmd.Env, sc.env...)
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
+	err = cmd.Run()
+	return outBuf.String(), errBuf.String(), fixtures, err
+}
+
 // TestGovulncheckScansEachSideWithItsOwnToolchain covers a Go upgrade PR. The
 // base go.mod asks for an older Go than the head, and the installed Go is the
 // head's. Each side must be scanned with the toolchain its own go.mod declares,
 // or a stdlib finding that exists only in the newer Go would count as inherited.
 func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
-	if _, err := exec.LookPath("jq"); err != nil {
-		t.Skip("jq not on PATH")
-	}
-	script, err := filepath.Abs("scripts/govulncheck.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	tests := []struct {
 		name      string
 		baseGoMod string
@@ -103,44 +159,17 @@ func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := t.TempDir()
-			gitInRepo(t, repo, "init", "-q")
-			gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
-			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte(tc.baseGoMod), 0o600); err != nil {
-				t.Fatal(err)
+			// GOTOOLCHAIN=auto stands in for the installed-Go case the bug depends on.
+			_, stderr, fixtures, err := runNewSince(t, scanCase{
+				baseGoMod: tc.baseGoMod,
+				headGoMod: tc.headGoMod,
+				base:      []string{configLine},
+				head:      []string{configLine},
+				env:       []string{"GOTOOLCHAIN=auto"},
+			})
+			if err != nil {
+				t.Fatalf("script failed: %v\nstderr: %s", err, stderr)
 			}
-			gitInRepo(t, repo, "add", "go.mod")
-			gitInRepo(t, repo, "commit", "-q", "-m", "base")
-			baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
-			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte(tc.headGoMod), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			gitInRepo(t, repo, "commit", "-q", "-am", "head")
-
-			fixtures := t.TempDir()
-			writeLines(t, filepath.Join(fixtures, "base.json"), configLine)
-			writeLines(t, filepath.Join(fixtures, "head.json"), configLine)
-
-			bin := t.TempDir()
-			if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(govulnStub), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			// Use the test-process GOTOOLCHAIN override ("auto" stands in for the
-			// installed-Go case the bug depends on).
-			cmd := exec.Command("bash", script, "--new-since", baseSHA)
-			cmd.Dir = repo
-			cmd.Env = append(os.Environ(),
-				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"GOVULN_FIXTURES="+fixtures,
-				"GOTOOLCHAIN=auto",
-			)
-			var stdout, stderr bytes.Buffer
-			cmd.Stdout = &stdout
-			cmd.Stderr = &stderr
-			if err := cmd.Run(); err != nil {
-				t.Fatalf("script failed: %v\nstderr: %s", err, stderr.String())
-			}
-
 			gotBase := readFile(t, filepath.Join(fixtures, "base.toolchain"))
 			gotHead := readFile(t, filepath.Join(fixtures, "head.toolchain"))
 			if gotBase != tc.wantBase {
@@ -155,35 +184,15 @@ func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
 	// A go.mod with neither a go nor a toolchain line must fail closed, not scan
 	// with whatever Go happens to be installed.
 	t.Run("missing go line fails closed", func(t *testing.T) {
-		repo := t.TempDir()
-		gitInRepo(t, repo, "init", "-q")
-		gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
-		if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/repo\n"), 0o600); err != nil {
-			t.Fatal(err)
+		_, stderr, fixtures, err := runNewSince(t, scanCase{
+			baseGoMod: "module example.com/repo\n",
+			base:      []string{configLine},
+			head:      []string{configLine},
+		})
+		if err == nil {
+			t.Fatalf("script succeeded on a go.mod without a go line; stderr: %s", stderr)
 		}
-		gitInRepo(t, repo, "add", "go.mod")
-		gitInRepo(t, repo, "commit", "-q", "-m", "base")
-		baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
-
-		fixtures := t.TempDir()
-		writeLines(t, filepath.Join(fixtures, "base.json"), configLine)
-		writeLines(t, filepath.Join(fixtures, "head.json"), configLine)
-		bin := t.TempDir()
-		if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(govulnStub), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.Command("bash", script, "--new-since", baseSHA)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(),
-			"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-			"GOVULN_FIXTURES="+fixtures,
-		)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		if err := cmd.Run(); err == nil {
-			t.Fatalf("script succeeded on a go.mod without a go line; stderr: %s", stderr.String())
-		}
-		if _, err := os.Stat(filepath.Join(fixtures, "base.toolchain")); err == nil {
+		if _, statErr := os.Stat(filepath.Join(fixtures, "base.toolchain")); statErr == nil {
 			t.Error("base was scanned although go.mod has no go line")
 		}
 	})
@@ -199,11 +208,6 @@ func readFile(t *testing.T, path string) string {
 }
 
 func TestGovulncheckNewSinceScript(t *testing.T) {
-	script, err := filepath.Abs("scripts/govulncheck.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	tests := []struct {
 		name string
 		base []string // JSON lines printed for the base commit scan
@@ -278,56 +282,26 @@ func TestGovulncheckNewSinceScript(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := t.TempDir()
-			gitInRepo(t, repo, "init", "-q")
-			gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
-			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/repo\n\ngo 1.27.5\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			gitInRepo(t, repo, "add", "go.mod")
-			gitInRepo(t, repo, "commit", "-q", "-m", "base")
-			baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
-			gitInRepo(t, repo, "commit", "-q", "--allow-empty", "-m", "head")
-
-			fixtures := t.TempDir()
-			writeLines(t, filepath.Join(fixtures, "base.json"), tc.base...)
-			writeLines(t, filepath.Join(fixtures, "head.json"), tc.head...)
-			if tc.headError {
-				// The stub fails for every scan, so the head scan (run first) errors.
-				writeLines(t, filepath.Join(fixtures, "error"))
-			}
-
-			bin := t.TempDir()
-			stub := filepath.Join(bin, "govulncheck")
-			if err := os.WriteFile(stub, []byte(govulnStub), 0o755); err != nil {
-				t.Fatal(err)
-			}
-
-			cmd := exec.Command("bash", script, "--new-since", baseSHA)
-			cmd.Dir = repo
-			cmd.Env = append(os.Environ(),
-				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"GOVULN_FIXTURES="+fixtures,
-			)
-			var stdout, stderr bytes.Buffer
-			cmd.Stdout = &stdout
-			cmd.Stderr = &stderr
-
-			err := cmd.Run()
+			stdout, stderr, _, err := runNewSince(t, scanCase{
+				baseGoMod: "module example.com/repo\n\ngo 1.27.5\n",
+				base:      tc.base,
+				head:      tc.head,
+				headError: tc.headError,
+			})
 			if tc.wantErr == "" {
 				if err != nil {
-					t.Fatalf("script failed: %v\nstderr: %s", err, stderr.String())
+					t.Fatalf("script failed: %v\nstderr: %s", err, stderr)
 				}
-				if !strings.Contains(stdout.String(), tc.wantOut) {
-					t.Errorf("stdout = %q, want it to contain %q", stdout.String(), tc.wantOut)
+				if !strings.Contains(stdout, tc.wantOut) {
+					t.Errorf("stdout = %q, want it to contain %q", stdout, tc.wantOut)
 				}
 				return
 			}
 			if err == nil {
-				t.Fatalf("script succeeded, want error containing %q\nstdout: %s", tc.wantErr, stdout.String())
+				t.Fatalf("script succeeded, want error containing %q\nstdout: %s", tc.wantErr, stdout)
 			}
-			if !strings.Contains(stderr.String(), tc.wantErr) {
-				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tc.wantErr)
+			if !strings.Contains(stderr, tc.wantErr) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr, tc.wantErr)
 			}
 		})
 	}
