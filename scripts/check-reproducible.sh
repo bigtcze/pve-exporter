@@ -41,7 +41,8 @@ else
 fi
 
 for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7 \
-  pve-exporter_0.0.0~repro_amd64.deb pve-exporter_0.0.0~repro_arm64.deb pve-exporter_0.0.0~repro_armhf.deb; do
+  pve-exporter_0.0.0~repro_amd64.deb pve-exporter_0.0.0~repro_arm64.deb pve-exporter_0.0.0~repro_armhf.deb \
+  pve-smart-collector.sh; do
   if ! cmp -s "$work/out-a/$f" "$work/out-b/$f"; then
     echo "$f differs between builds" >&2
     exit 1
