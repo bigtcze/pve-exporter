@@ -11,6 +11,7 @@ shellcheck = "0.12.0"
 "aqua:prometheus/prometheus" = "3.17.0"
 "aqua:goreleaser/nfpm" = "2.49.2"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"aqua:zizmorcore/zizmor" = "1.33.1"
 
 [tasks.test]
 description = "Run Go regressions and race detector"
@@ -54,11 +55,12 @@ description = "Build the exporter"
 run = "go build -v ."
 
 [tasks.security]
-description = "Run gosec, govulncheck and gitleaks"
+description = "Run gosec, govulncheck, gitleaks and zizmor (workflow security, offline, high severity)"
 run = """
 gosec ./...
-govulncheck ./...
+scripts/govulncheck.sh
 gitleaks git --redact .
+zizmor --offline --min-severity high .github
 """
 
 [tasks.repro]
