@@ -44,7 +44,8 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/release"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" \
-            --pattern 'checksums.txt' --pattern 'pve-exporter-linux-*' --pattern 'release-provenance.intoto.jsonl'
+            --pattern 'checksums.txt' --pattern 'pve-exporter-linux-*' --pattern 'pve-smart-collector.sh' \
+            --pattern 'release-provenance.intoto.jsonl'
           echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
 
       - name: Verify checksums
@@ -56,6 +57,18 @@ jobs:
             grep -q " $f\$" checksums.txt || { echo "::error::$f missing from checksums.txt" >&2; exit 1; }
           done
           sha256sum -c --ignore-missing checksums.txt
+          # The SMART collector is an asset from the first release after v1.17.0.
+          # Older releases do not list it, and then it is not checked.
+          if grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            result="$(sha256sum -c --ignore-missing checksums.txt)"
+            if [[ "$result" != *"pve-smart-collector.sh: OK"* ]]; then
+              echo "::error::pve-smart-collector.sh does not match checksums.txt" >&2
+              exit 1
+            fi
+            echo "collector: listed in checksums.txt, checksum verified"
+          else
+            echo "collector: not listed in checksums.txt (release predates the asset); not checked"
+          fi
 
       - name: Verify build provenance
         working-directory: ${{ steps.release.outputs.dir }}
@@ -65,7 +78,11 @@ jobs:
         run: |
           set -euo pipefail
           # The release workflow attests each binary against its signed bundle.
-          for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
+          files="pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7"
+          if grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            files="$files pve-smart-collector.sh"
+          fi
+          for f in $files; do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-ref "refs/tags/$RELEASE_TAG" \
