@@ -58,7 +58,12 @@ jobs:
           done
           sha256sum -c --ignore-missing checksums.txt
           # The SMART collector is an asset from the first release after v1.17.0.
-          # Older releases do not list it, and then it is not checked.
+          # Older releases publish and list neither file, so both checks are skipped.
+          # A collector that was published but is not listed is a broken release.
+          if [[ -e pve-smart-collector.sh ]] && ! grep -q " pve-smart-collector.sh\$" checksums.txt; then
+            echo "::error::pve-smart-collector.sh was published but is not listed in checksums.txt" >&2
+            exit 1
+          fi
           if grep -q " pve-smart-collector.sh\$" checksums.txt; then
             result="$(sha256sum -c --ignore-missing checksums.txt)"
             if [[ "$result" != *"pve-smart-collector.sh: OK"* ]]; then
