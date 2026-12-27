@@ -2,8 +2,8 @@ name: Set up mise
 description: >-
   Installs the pinned mise release and the tools from mise.toml. Wraps
   jdx/mise-action with a fixed mise version and the SHA-256 of its extracted binary,
-  so CI never runs an unverified mise. version and sha256 are bumped together by
-  Renovate (see renovate.json). Run after actions/checkout.
+  so CI never runs an unverified mise. Renovate's built-in github-actions manager
+  bumps version and sha256 together for jdx/mise-action. Run after actions/checkout.
 
 inputs:
   cache:

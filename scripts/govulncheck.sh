@@ -30,14 +30,23 @@ command -v jq >/dev/null || fail "jq not found on PATH (install it with mise ins
 
 # toolchain_of DIR: prints the Go toolchain that the module at DIR asks for: its
 # toolchain line when present (the preferred toolchain), otherwise its go line.
+# "toolchain default" means no pin, so the go line is used. A go line without a
+# patch number (go 1.27) names go1.27.0, the first release of that line.
 # GOTOOLCHAIN=auto would instead run the newer installed Go, so a base module
 # with an older go line would be scanned as stdlib of the head's Go version.
+# GOTOOLCHAIN=local makes reading go.mod itself never start a download.
 toolchain_of() {
-  local dir="$1" v
-  v="$(cd "$dir" && go mod edit -json)" || fail "cannot read go.mod in $dir"
-  v="$(jq -r '.Toolchain // .Go // empty' <<<"$v")"
+  local dir="$1" v go_line tc
+  v="$(cd "$dir" && GOTOOLCHAIN=local go mod edit -json)" || fail "cannot read go.mod in $dir"
+  tc="$(jq -r '.Toolchain // empty' <<<"$v")"
+  [[ "$tc" == "default" ]] && tc=""
+  go_line="$(jq -r '.Go // empty' <<<"$v")"
+  v="${tc:-$go_line}"
   [[ -n "$v" ]] || fail "no go or toolchain line in $dir/go.mod"
-  printf 'go%s\n' "${v#go}"
+  v="${v#go}"
+  # Two-part versions name the first patch release of that line.
+  [[ "$v" =~ ^[0-9]+\.[0-9]+$ ]] && v="$v.0"
+  printf 'go%s\n' "$v"
 }
 
 # findings_of DIR: prints sorted "OSV symbol" lines for symbol-level findings in

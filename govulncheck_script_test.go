@@ -85,6 +85,20 @@ func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
 			wantBase:  "go1.27.5",
 			wantHead:  "go1.27.5",
 		},
+		{
+			name:      "toolchain default falls back to go line",
+			baseGoMod: "module example.com/repo\n\ngo 1.27.4\n\ntoolchain default\n",
+			headGoMod: "module example.com/repo\n\ngo 1.27.5\n",
+			wantBase:  "go1.27.4",
+			wantHead:  "go1.27.5",
+		},
+		{
+			name:      "two-part go line names the .0 release",
+			baseGoMod: "module example.com/repo\n\ngo 1.27\n",
+			headGoMod: "module example.com/repo\n\ngo 1.27.5\n",
+			wantBase:  "go1.27.0",
+			wantHead:  "go1.27.5",
+		},
 	}
 
 	for _, tc := range tests {
@@ -137,6 +151,42 @@ func TestGovulncheckScansEachSideWithItsOwnToolchain(t *testing.T) {
 			}
 		})
 	}
+
+	// A go.mod with neither a go nor a toolchain line must fail closed, not scan
+	// with whatever Go happens to be installed.
+	t.Run("missing go line fails closed", func(t *testing.T) {
+		repo := t.TempDir()
+		gitInRepo(t, repo, "init", "-q")
+		gitInRepo(t, repo, "config", "core.hooksPath", "/dev/null")
+		if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/repo\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gitInRepo(t, repo, "add", "go.mod")
+		gitInRepo(t, repo, "commit", "-q", "-m", "base")
+		baseSHA := gitInRepo(t, repo, "rev-parse", "HEAD")
+
+		fixtures := t.TempDir()
+		writeLines(t, filepath.Join(fixtures, "base.json"), configLine)
+		writeLines(t, filepath.Join(fixtures, "head.json"), configLine)
+		bin := t.TempDir()
+		if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(govulnStub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", script, "--new-since", baseSHA)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(),
+			"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+			"GOVULN_FIXTURES="+fixtures,
+		)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err == nil {
+			t.Fatalf("script succeeded on a go.mod without a go line; stderr: %s", stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(fixtures, "base.toolchain")); err == nil {
+			t.Error("base was scanned although go.mod has no go line")
+		}
+	})
 }
 
 func readFile(t *testing.T, path string) string {
