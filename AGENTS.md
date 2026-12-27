@@ -18,7 +18,7 @@ pve-exporter is an existing Go Prometheus exporter for Proxmox VE and local Linu
 
 - `mise run fmt` formats Go and shell scripts; `mise run fmt-check` checks without changing files.
 - `mise run check` is the fast local gate (fmt-check, lint, lint-shell, test). It needs no Docker.
-- `mise run verify` is the full gate. `check-deb` inside it needs Docker. Task order is in `docs/development/testing.md`.
+- `mise run verify` is the full gate. `check-deb` inside it needs Docker. Task order is in [docs/development/testing.md](docs/development/testing.md); tool setup is in [docs/development/development.md](docs/development/development.md).
 
 Preserve the existing PR tests, Go race detector, release CI and Renovate.
 

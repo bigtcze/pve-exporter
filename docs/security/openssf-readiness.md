@@ -1,5 +1,7 @@
 # OpenSSF Readiness Assessment
 
+> **Update (after #94, not reassessed here):** `CONTRIBUTING.md` now requires a `Signed-off-by` line on every commit (DCO 1.1). Items 8 and the `dco` row below record the state at `540dcba`.
+>
 > Issue [#11](https://github.com/bigtcze/pve-exporter/issues/11). Assessed on the default branch `main` at commit `540dcba` on 2026-12-26 (UTC). GitHub settings, the Scorecard result, the criteria and the release assets were read on that date and are dated where they appear. These statuses are a snapshot for that date. They are not an OpenSSF certification, badge award or independent audit.
 
 ## Criteria sources and versions

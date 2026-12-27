@@ -30,12 +30,12 @@ Each control is either met or stated with its reason. Owner-only settings are li
 | govulncheck `go:` backend | Version pinned, no checksum in `mise.lock` | The `go:golang.org/x/vuln/cmd/govulncheck` entry records the version only. mise's `go` backend runs `go install`, so the module is verified through the Go checksum database (`GOSUMDB`, default `sum.golang.org`) unless `GONOSUMDB` or `GOPRIVATE` disables it. This repository sets neither. |
 | `go.sum` | Met | Module checksums are committed and used with the default module verification. |
 | Test container apt packages | Not version-pinned | `apt-get install` installs the current trixie packages. Packages are verified by apt signatures, so the test image is not reproducible at the package level. |
-| gosec | Met, gating | `gosec ./...` (no `-severity` flag) in `mise run security` and the `security` job fails on any finding at its default threshold, not only high severity. |
+| gosec | Met, gating | `gosec ./...` in the `security` job fails on any finding at its default threshold. There is no baseline of tolerated findings. A suppression (`#nosec`) must sit on the line above the statement and give a reason after `--`. |
 | govulncheck, pull requests | Met, gating | `scripts/govulncheck.sh --new-since <base>` fails only on newly called findings. |
 | govulncheck, push, schedule and dispatch | Met, gating | These runs scan the full module graph, so a newly published advisory can turn `main` red. |
 | Weekly distribution audit | Met, not required | `distribution-audit.yml` runs weekly and on dispatch. It scans the latest release binaries at module level (stripped binaries) and runs zizmor online. It is not a required check. |
-| zizmor | Met, gating (high severity offline) | The `security` job runs `zizmor --offline --min-severity high .github`. The audit workflow checks known-vulnerable actions online. |
-| CodeQL | Owner-enabled, not gating | The default setup is configured in repository settings. It does not block merges. |
+| zizmor | Met, gating (high severity offline) | The `security` job runs `zizmor --offline --min-severity high .github`, which fails on any high-severity finding. There is no baseline of tolerated findings. The audit workflow checks known-vulnerable actions online. |
+| CodeQL | Configured, not required | The default setup is configured in repository settings. The `main` ruleset requires only the `required` status check, so CodeQL does not gate merges. |
 | ShellCheck | Met, gating | `mise run lint-shell` runs ShellCheck on tracked shell scripts and on workflow `run:` blocks through actionlint. |
 | gitleaks | Met, gating | The `security` job runs `gitleaks git --redact .`. |
 | Renovate OSV alerts | Met, direct dependencies only | `osvVulnerabilityAlerts: true` in `renovate.json`. Renovate's configuration reference states that OSV-based alerts are given only for direct dependencies (`docs.renovatebot.com`, `osvVulnerabilityAlerts`). Transitive modules are covered by govulncheck, which reports called vulnerable code. |
