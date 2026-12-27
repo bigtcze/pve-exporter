@@ -6,7 +6,7 @@
 |------|---------|
 | `mise run fmt` | formats Go (`gofmt -w`) and covered shell scripts (`shfmt -w`); changes files |
 | `mise run fmt-check` | the same formatting check without changing files; the `required` workflow runs it |
-| `mise run check` | fast local gate with no Docker or network: `fmt-check`, `lint`, `lint-shell` and `test` |
+| `mise run check` | fast local gate that needs no Docker: `fmt-check`, `lint`, `lint-shell` and `test`. A first run downloads Go modules and pinned tools, so it needs network access until the caches are warm |
 | `mise run test` | `go test -race ./...` |
 | `mise run coverage` | race tests with a coverage profile, then the 80% statement gate |
 | `mise run lint` | pinned `golangci-lint run` |
