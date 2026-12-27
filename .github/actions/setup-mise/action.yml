@@ -1,0 +1,25 @@
+name: Set up mise
+description: >-
+  Installs the pinned mise release and the tools from mise.toml. Wraps
+  jdx/mise-action with a fixed mise version and the SHA-256 of its extracted binary,
+  so CI never runs an unverified mise. version and sha256 are bumped together by
+  Renovate (see renovate.json). Run after actions/checkout.
+
+inputs:
+  cache:
+    description: >-
+      Whether mise-action may restore and save its cache ('true' or 'false').
+      Release builds pass 'false' so untrusted cache entries never reach a release.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up mise and tools
+      uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      with:
+        # renovate: datasource=github-release-attachments depName=jdx/mise extractVersion=^v(?<version>.+)$
+        version: 2026.12.16
+        sha256: 18b1203efc742337a38bac69d0ad0e083ac1209c1f0f5ba63d69cce79d5cc3c5
+        cache: ${{ inputs.cache }}
