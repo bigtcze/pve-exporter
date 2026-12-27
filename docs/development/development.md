@@ -29,7 +29,7 @@ The `[tasks]` section of `mise.toml` defines each check, such as `mise run test`
 | Tool archive checksums | `mise.lock` (committed; `mise install --locked` checks it). Go is excluded: its archive is checked against the same-origin `.sha256` at install time (see above) |
 | mise itself: version and SHA-256 of the binary | `.github/actions/setup-mise/action.yml` (Renovate updates both together) |
 | Go module dependencies | `go.mod`, `go.sum` (Renovate updates both) |
-| GitHub Actions | `.github/workflows/*.yml`, each `uses:` pinned to a full commit SHA |
+| GitHub Actions | `.github/workflows/*.yml` and `.github/actions/setup-mise/action.yml`, each `uses:` pinned to a full commit SHA |
 
 Renovate proposes updates for these files (`renovate.json`).
 
