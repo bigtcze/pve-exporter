@@ -17,7 +17,7 @@
 
 Level notes: the level for each ID is taken from the Passing or Silver list it belongs to. The criteria file reuses some IDs in both lists with different levels, so such an ID is assessed once per list. The ID is the key; the criterion text is not restated.
 
-Scope: the Best Practices badge is awarded only after the project is registered at [bestpractices.dev](https://www.bestpractices.dev/). ~~The project is **not registered**.~~ *Superseded 2026-12-29 (see the top update):* the project is registered and the badge is in README.md. A `projects.json` lookup for the repository URL returned an empty list on 2026-12-26, so no Best Practices level is claimed.
+Scope: the Best Practices badge is awarded only after the project is registered at [bestpractices.dev](https://www.bestpractices.dev/). ~~The project is **not registered**.~~ *Superseded 2026-12-29 (see the top update):* the project is registered and the badge is in README.md. ~~A `projects.json` lookup for the repository URL returned an empty list on 2026-12-26, so no Best Practices level is claimed.~~ In the 2026-12-26 snapshot, that lookup returned an empty list and no level was claimed.
 
 ## Status legend
 
@@ -35,7 +35,7 @@ Scope: the Best Practices badge is awarded only after the project is registered 
 
 Every ID from both criteria lists appears in its table, so a criterion missing from a table is a bug in this document.
 
-Key open items: TLS certificate verification is off by default (Silver `crypto_certificate_verification` and `crypto_verification_private` are Unmet). *Superseded 2026-12-29 (see the top update):* the project is registered and the passing badge is shown in the public entry. Silver (`achieve_silver_status`) is still Unmet there. No second maintainer or access-recovery arrangement exists (`access_continuity`, `bus_factor`). Secret scanning and push protection are disabled (OSPS-BR-07.01). The default-branch ruleset requires a pull request but no approving review. `signed_releases` is Partial because tags are not GPG-signed and the attestations are keyless.
+Key open items: TLS certificate verification is off by default (Silver `crypto_certificate_verification` and `crypto_verification_private` are Unmet). *Superseded 2026-12-29 (see the top update):* the project is registered, the public entry is at the passing level, and README.md shows the badge. Silver (`achieve_silver_status`) is Unmet in that entry. No second maintainer or access-recovery arrangement exists (`access_continuity`, `bus_factor`). Secret scanning and push protection are disabled (OSPS-BR-07.01). The default-branch ruleset requires a pull request but no approving review. `signed_releases` is Partial because tags are not GPG-signed and the attestations are keyless.
 
 ## Must not be claimed
 
@@ -79,7 +79,7 @@ MUST-level requirements whose status is Unmet, Partial or Owner. N/A rows are ex
 | Passing | `vulnerabilities_fixed_60_days` | Partial |
 | Passing | `know_secure_design` | Owner |
 | Passing | `know_common_errors` | Owner |
-| Silver | `achieve_passing` | Unmet (2026-12-26; entry Met on 2026-12-29, see the top update) |
+| Silver | `achieve_passing` | Unmet (2026-12-26; the entry shows Met on 2026-12-29, see the top update) |
 | Silver | `access_continuity` | Unmet |
 | Silver | `documentation_achievements` | Partial |
 | Silver | `warnings_strict` | Partial |
@@ -221,7 +221,7 @@ Each entry is dated 2026-12-26 unless stated.
 
 | ID | Level | Status | Evidence / N/A rationale | Owner action |
 |---|---|---|---|---|
-| `achieve_passing` | MUST | Unmet | *Superseded 2026-12-29 (see the top update):* the public entry shows `achieve_passing_status` Met (and `badge_level` passing); registration is no longer open. The Silver level is `achieve_silver_status`, Unmet there. The 2026-12-26 text follows: the badge requires registration at bestpractices.dev, which has not happened, and all Passing MUST criteria to be met. Passing has open items (see Passing table). | Owner: register at bestpractices.dev, complete the self-assessment, and close the open Passing MUST items. |
+| `achieve_passing` | MUST | Unmet | *Superseded 2026-12-29 (see the top update):* the public entry shows `achieve_passing_status` Met (and `badge_level` passing); registration is no longer open. The Silver level is `achieve_silver_status`, Unmet there. The 2026-12-26 text follows: the badge requires registration at bestpractices.dev, which has not happened, and all Passing MUST criteria to be met. Passing has open items (see Passing table). | ~~Owner: register at bestpractices.dev, complete the self-assessment, and close the open Passing MUST items.~~ *Registration done 2026-12-29 (see the top update). Closing the Passing MUST items is not reassessed here.* |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md 'Acceptable Contributions' and 'Testing Policy'. | — |
 | `dco` | SHOULD | Owner | DCO sign-off is documented as not required (CONTRIBUTING.md 'Developer Certificate of Origin'). | Owner: decide whether to require DCO sign-off. |
 | `governance` | MUST | Met | GOVERNANCE.md: roles, decision making, review and merge, releases, continuity. | — |
@@ -234,7 +234,7 @@ Each entry is dated 2026-12-26 unless stated.
 | `documentation_security` | MUST | Met | .github/SECURITY.md, docs/security/threat-model.md, and the README 'Security' section. | — |
 | `documentation_quick_start` | MUST | Met | docs/admin/install.md (systemd installation) is the quick-start path. | — |
 | `documentation_current` | MUST | Met | docs/admin/install.md, docs/admin/update.md and docs/development/release.md match the release assets of v1.17.0 and the commands in scripts/build-release.sh and release.yml (checked 2026-12-26). They also describe Debian package assets, which v1.17.0 and earlier do not attach; those were not checked against a published release. | — |
-| `documentation_achievements` | MUST | Partial | *Superseded 2026-12-29 (see the top update):* the Best Practices badge is in README.md (line 6). The text below is the 2026-12-26 wording: The Scorecard badge is in README.md (line 5) and renders from the public Scorecard API. No Best Practices badge (not registered). | Owner: add the Best Practices badge after registration. |
+| `documentation_achievements` | MUST | Partial | *Superseded 2026-12-29 (see the top update):* the Best Practices badge is in README.md (line 6). The text below is the 2026-12-26 wording: The Scorecard badge is in README.md (line 5) and renders from the public Scorecard API. No Best Practices badge (not registered). | ~~Owner: add the Best Practices badge after registration.~~ *Done 2026-12-29 (see the top update).* |
 | `accessibility_best_practices` | SHOULD | N/A | The only user-facing UI is a minimal informational HTML page with text links; no accessibility assessment applies to this scope. | — |
 | `internationalization` | SHOULD | N/A | English-only; no translatable user interface. | — |
 | `sites_password_security` | MUST | N/A | The project operates no website with login or password handling; GitHub hosts it. | — |
