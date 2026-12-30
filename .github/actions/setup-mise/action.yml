@@ -19,6 +19,6 @@ runs:
     - name: Set up mise and tools
       uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       with:
-        version: v2026.12.19
-        sha256: 0ac81ba56d0b4fbe8830b1baf795ff40f98cde7ee930433d6b377f94dabad238
+        version: v2026.12.20
+        sha256: 8136a942406dbe008a5766ee59b796b043ea309aa2836b21b6c0c31eb3fd1144
         cache: ${{ inputs.cache }}
