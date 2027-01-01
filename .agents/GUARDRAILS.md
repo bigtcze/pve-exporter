@@ -9,6 +9,6 @@
 - Avoid scope creep from speculative roadmaps, automatic backlog generation and maintenance-only refactors without concrete value.
 - Contract changes (`.agents/`, metrics, configuration, release assets) need an owner-authorized issue before the PR.
 - Keep `mise.lock` and `go.sum` consistent with the tool and module inputs they pin. Go is not in `mise.lock` (see `docs/development/development.md`).
-- Do not force-push or rewrite pushed history. Squash-and-merge and merge commits keep existing `Signed-off-by` lines.
+- Do not force-push or rewrite pushed history. Squash-and-merge and merge commits keep the existing `Signed-off-by` lines in their original order and add the operator's own; rebase merges keep each commit's own sign-offs unchanged and add none.
 - Preserve unrelated user work in the tree and in history: do not discard, overwrite or revert changes you did not make.
 - DCO 1.1: every commit carries a `Signed-off-by` line for the responsible operator's own identity (`git commit -s`). Never add one for another person, and never rewrite pushed history to add one. See `CONTRIBUTING.md`.

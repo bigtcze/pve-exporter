@@ -111,7 +111,7 @@ jobs:
           # an unreadable report fails the run.
           for f in pve-exporter-linux-amd64 pve-exporter-linux-arm64 pve-exporter-linux-armv7; do
             echo "== $f"
-            mise exec -- govulncheck -mode binary -format json "$PWD/$f" > "$f.json"
+            mise -C "$GITHUB_WORKSPACE" exec -- govulncheck -mode binary -format json "$PWD/$f" > "$f.json"
             # Empty output also passes "all objects", so require a config message:
             # govulncheck emits one for every scan it runs.
             jq -e -s 'all(type == "object") and any(.[]; has("config"))' "$f.json" >/dev/null || {
