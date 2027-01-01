@@ -110,6 +110,7 @@ jobs:
         uses: ./.github/actions/setup-mise
 
       - name: Check reproducible release build
+        shell: bash
         run: mise exec -- scripts/check-reproducible.sh | tee checksums.txt
 
       - name: Upload checksums artifact

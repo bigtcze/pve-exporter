@@ -43,7 +43,7 @@ Before writing code, read [AGENTS.md](AGENTS.md) and the contracts in [`.agents/
 
 ## Testing Policy
 
-- New behaviour needs tests. Bug fixes need a regression test that fails before the fix.
+- New behaviour needs tests. Bug fixes need behavioural regression coverage of the reported failure and its boundary, judged against the acceptance criteria and expected behaviour; an existing test may serve. No one may ask for or require proof that a test fails on old or broken code (mutants, reverting working code, deliberately broken implementations or pre-fix runs). A concrete behavioural coverage gap is a review finding; the absence of such proof is not.
 - Tests must be deterministic: use `httptest` servers, fixtures and temporary files, not live services.
 - Statement coverage must stay at or above **80%**. `mise run coverage` enforces this gate.
 - Do not skip, delete or weaken existing assertions to make a change pass. Explain any removed test in the pull request.
